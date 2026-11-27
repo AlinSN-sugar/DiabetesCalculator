@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Иконка: капля крови с крестом (медицинская тема) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,24C54,24 36,46 36,62c0,9.9 8.1,18 18,18s18,-8.1 18,-18C72,46 54,24 54,24z" />
+    <path
+        android:fillColor="#1B5E20"
+        android:pathData="M51.5,50h5v6h6v5h-6v6h-5v-6h-6v-5h6z" />
+</vector>
