@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Калькулятор Диабетика — макет</title>
+<title>Калькулятор Диабетика</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -33,13 +33,26 @@
     font-weight: 600;
     color: #2E7D32;
     text-align: center;
-    margin-bottom: 18px;
+    margin-bottom: 12px;
   }
-  .card {
-    border-radius: 16px;
-    padding: 16px;
-    margin-bottom: 14px;
+  /* ---- вкладки ---- */
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tab {
+    flex: 1;
+    padding: 10px;
+    border: none;
+    border-radius: 12px;
+    background: #e5e9e0;
+    color: #4a564b;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
   }
+  .tab.active { background: #2E7D32; color: #fff; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .card { border-radius: 16px; padding: 16px; margin-bottom: 14px; }
   .card.green  { background: #B9F0B4; }
   .card.white  { background: #ffffff; border: 1px solid #e0e4dc; }
   .card-title {
@@ -68,12 +81,7 @@
   }
   input:focus { border-color: #2E7D32; }
   .results { display: flex; gap: 12px; margin-bottom: 14px; }
-  .result {
-    flex: 1;
-    border-radius: 16px;
-    padding: 16px 12px;
-    text-align: center;
-  }
+  .result { flex: 1; border-radius: 16px; padding: 16px 12px; text-align: center; }
   .result.xe { background: #B9F0B4; }
   .result.ins { background: #D3E4FF; }
   .result .icon { font-size: 22px; }
@@ -91,6 +99,85 @@
     background: #f1f4ec;
     border-radius: 10px;
   }
+
+  /* ---- продукты ---- */
+  .search { margin-bottom: 10px; }
+  .plist {
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid #e0e4dc;
+    border-radius: 12px;
+    background: #fff;
+  }
+  .pitem {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px;
+    border-bottom: 1px solid #eef1ea;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .pitem:last-child { border-bottom: none; }
+  .pitem:hover { background: #f4f8f0; }
+  .pitem.selected { background: #dcedd8; font-weight: 600; }
+  .pitem .carbs { color: #63755f; font-size: 12px; white-space: nowrap; margin-left: 10px; }
+  .selected-card { background: #dcedd8; margin-top: 12px; }
+  .selected-card .pname { font-size: 15px; font-weight: 600; color: #1b3d1e; margin-bottom: 8px; }
+  .quick { display: flex; gap: 6px; margin-top: 8px; }
+  .quick button, .btn {
+    flex: 1;
+    padding: 8px 4px;
+    border: 1px solid #9bb89d;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .btn.primary {
+    background: #2E7D32;
+    color: #fff;
+    border-color: #2E7D32;
+    font-weight: 600;
+    padding: 11px;
+    font-size: 14px;
+    width: 100%;
+    margin-top: 10px;
+  }
+  .btn.primary:disabled { background: #a8bda9; border-color: #a8bda9; cursor: default; }
+  .btn.ghost {
+    background: #fff;
+    color: #2E7D32;
+    font-weight: 600;
+    padding: 10px;
+    font-size: 13px;
+    width: 100%;
+    margin-top: 8px;
+  }
+  /* приём пищи */
+  .meal-list { margin-top: 4px; }
+  .meal-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 4px;
+    font-size: 13.5px;
+    border-bottom: 1px dashed #dfe5da;
+  }
+  .meal-item .del {
+    border: none; background: none; color: #c0392b;
+    font-size: 15px; cursor: pointer; padding: 2px 6px;
+  }
+  .meal-total {
+    display: flex; justify-content: space-between;
+    padding-top: 10px; font-size: 14px; font-weight: 700; color: #1b3d1e;
+  }
+  .details-toggle {
+    background: none; border: none; color: #2E7D32;
+    font-size: 12.5px; cursor: pointer; margin-top: 10px; padding: 0;
+  }
+  .custom-form { margin-top: 10px; }
+  .hidden { display: none; }
 </style>
 </head>
 <body>
@@ -98,50 +185,184 @@
   <div class="statusbar"><span>12:00</span><span>▮▮▮ 100%</span></div>
   <h1>Калькулятор Диабетика</h1>
 
-  <div class="card green">
-    <div class="card-title">🩸 Углеводы в порции</div>
-    <label>Углеводы, грамм</label>
-    <input id="carbs" type="text" inputmode="decimal" placeholder="например, 60">
+  <div class="tabs">
+    <button class="tab active" id="tabCalc" onclick="switchTab('calc')">🧮 Калькулятор</button>
+    <button class="tab" id="tabFood" onclick="switchTab('food')">🍽 Продукты</button>
   </div>
 
-  <div class="results">
-    <div class="result xe">
-      <div class="icon">📊</div>
-      <div class="name">Хлебные единицы</div>
-      <div class="value" id="xe">—</div>
-      <div class="unit">ХЕ</div>
+  <!-- ================= ВКЛАДКА КАЛЬКУЛЯТОР ================= -->
+  <div class="view active" id="calcView">
+    <div class="card green">
+      <div class="card-title">🩸 Углеводы в порции</div>
+      <label>Углеводы, грамм</label>
+      <input id="carbs" type="text" inputmode="decimal" placeholder="например, 60">
     </div>
-    <div class="result ins">
-      <div class="icon">💊</div>
-      <div class="name">Доза инсулина</div>
-      <div class="value" id="ins">—</div>
-      <div class="unit">ед</div>
+
+    <div class="results">
+      <div class="result xe">
+        <div class="icon">📊</div>
+        <div class="name">Хлебные единицы</div>
+        <div class="value" id="xe">—</div>
+        <div class="unit">ХЕ</div>
+      </div>
+      <div class="result ins">
+        <div class="icon">💊</div>
+        <div class="name">Доза инсулина</div>
+        <div class="value" id="ins">—</div>
+        <div class="unit">ед</div>
+      </div>
+    </div>
+
+    <div class="card white">
+      <div class="card-title">⚙ Настройки</div>
+      <label>Грамм углеводов в 1 ХЕ</label>
+      <input id="perXe" type="text" inputmode="decimal" value="12">
+      <div style="height:10px"></div>
+      <label>Единиц инсулина на 1 ХЕ</label>
+      <input id="insPerXe" type="text" inputmode="decimal" value="1">
+      <div class="note">Подберите коэффициенты вместе с врачом.
+        Настройки сохраняются автоматически (в приложении).</div>
+    </div>
+
+    <div class="formula" id="formula">Введите углеводы, чтобы увидеть расчёт</div>
+  </div>
+
+  <!-- ================= ВКЛАДКА ПРОДУКТЫ ================= -->
+  <div class="view" id="foodView">
+
+    <!-- выбранный продукт -->
+    <div class="card green selected-card hidden" id="selectedCard">
+      <div class="pname" id="selName">—</div>
+      <label id="selInfo">углеводов на 100 г</label>
+      <input id="selWeight" type="text" inputmode="decimal" placeholder="вес порции, грамм">
+      <div class="quick">
+        <button onclick="setWeight(50)">50 г</button>
+        <button onclick="setWeight(100)">100 г</button>
+        <button onclick="setWeight(150)">150 г</button>
+        <button onclick="setWeight(200)">200 г</button>
+      </div>
+      <button class="btn primary" id="addBtn" onclick="addToMeal()">➕ Добавить в приём пищи</button>
+    </div>
+
+    <!-- поиск и список продуктов -->
+    <div class="card white">
+      <div class="card-title">🔍 Продукты</div>
+      <div class="search">
+        <input id="search" type="text" placeholder="Поиск продукта...">
+      </div>
+      <div class="plist" id="plist"></div>
+      <button class="details-toggle" onclick="toggleCustom()">➕ Добавить свой продукт</button>
+      <div class="custom-form hidden" id="customForm">
+        <label>Название продукта</label>
+        <input id="customName" type="text" placeholder="например, Блины">
+        <div style="height:8px"></div>
+        <label>Углеводов на 100 г</label>
+        <input id="customCarbs" type="text" inputmode="decimal" placeholder="например, 32">
+        <button class="btn primary" onclick="saveCustom()">Сохранить продукт</button>
+      </div>
+    </div>
+
+    <!-- приём пищи -->
+    <div class="card white">
+      <div class="card-title">🍽 Приём пищи</div>
+      <div class="meal-list" id="mealList"></div>
+      <div class="meal-total" id="mealTotal" style="display:none">
+        <span>Всего углеводов:</span><span id="mealCarbs">0 г</span>
+      </div>
+      <div class="note" id="mealXE" style="margin-top:6px"></div>
+      <button class="btn primary" id="transferBtn" onclick="transferToCalc()" disabled>
+        🧮 Перенести в калькулятор
+      </button>
+      <button class="btn ghost hidden" id="clearBtn" onclick="clearMeal()">🗑 Очистить список</button>
     </div>
   </div>
-
-  <div class="card white">
-    <div class="card-title">⚙ Настройки</div>
-    <label>Грамм углеводов в 1 ХЕ</label>
-    <input id="perXe" type="text" inputmode="decimal" value="12">
-    <div style="height:10px"></div>
-    <label>Единиц инсулина на 1 ХЕ</label>
-    <input id="insPerXe" type="text" inputmode="decimal" value="1">
-    <div class="note">Подберите коэффициенты вместе с врачом.
-      Настройки сохраняются автоматически (в приложении).</div>
-  </div>
-
-  <div class="formula" id="formula">Введите углеводы, чтобы увидеть расчёт</div>
 </div>
 
 <script>
+  // ================= ДАННЫЕ =================
+  var STANDARD_PRODUCTS = [
+    { name: 'Хлеб белый',            carbs: 49   },
+    { name: 'Хлеб чёрный',           carbs: 40   },
+    { name: 'Батон нарезной',        carbs: 50   },
+    { name: 'Макароны отварные',     carbs: 25   },
+    { name: 'Рис отварной',          carbs: 25   },
+    { name: 'Гречка отварная',       carbs: 19   },
+    { name: 'Овсяная каша',          carbs: 15   },
+    { name: 'Пшённая каша',          carbs: 26   },
+    { name: 'Манная каша',           carbs: 16   },
+    { name: 'Картофель отварной',    carbs: 17   },
+    { name: 'Картофель жареный',     carbs: 23   },
+    { name: 'Картофель фри',         carbs: 29   },
+    { name: 'Пельмени отварные',     carbs: 29   },
+    { name: 'Борщ',                  carbs: 6    },
+    { name: 'Суп гороховый',         carbs: 12   },
+    { name: 'Яблоко',                carbs: 10   },
+    { name: 'Груша',                 carbs: 10   },
+    { name: 'Банан',                 carbs: 21   },
+    { name: 'Апельсин',              carbs: 9    },
+    { name: 'Виноград',              carbs: 16   },
+    { name: 'Арбуз',                 carbs: 8    },
+    { name: 'Черешня',               carbs: 11   },
+    { name: 'Молоко 2,5%',           carbs: 4.7  },
+    { name: 'Кефир 1%',              carbs: 4    },
+    { name: 'Йогурт натуральный',    carbs: 4    },
+    { name: 'Творог 5%',             carbs: 3    },
+    { name: 'Сыр твёрдый',           carbs: 1    },
+    { name: 'Сахар',                 carbs: 100  },
+    { name: 'Мёд',                   carbs: 80   },
+    { name: 'Шоколад молочный',      carbs: 54   },
+    { name: 'Печенье сахарное',      carbs: 70   },
+    { name: 'Конфеты карамель',      carbs: 80   },
+    { name: 'Мороженое',             carbs: 22   },
+    { name: 'Кола',                  carbs: 10.6 },
+    { name: 'Сок яблочный',          carbs: 10   },
+    { name: 'Курица отварная',       carbs: 0    },
+    { name: 'Говядина отварная',     carbs: 0    },
+    { name: 'Рыба отварная',         carbs: 0    },
+    { name: 'Яйцо куриное',          carbs: 1    },
+    { name: 'Огурец',                carbs: 2.5  },
+    { name: 'Помидор',               carbs: 4    },
+    { name: 'Морковь',               carbs: 7    },
+    { name: 'Капуста белокочанная',  carbs: 5    },
+    { name: 'Свёкла отварная',       carbs: 9    },
+    { name: 'Фасоль отварная',       carbs: 8    },
+    { name: 'Орехи грецкие',         carbs: 14   }
+  ];
+
+  // ================= СОСТОЯНИЕ =================
+  var customProducts = load('customProducts', []);
+  var meal = load('meal', []);
+  var selected = null; // { name, carbs }
+
+  function load(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) { return fallback; }
+  }
+  function save(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  }
+
+  // ================= УТИЛИТЫ =================
   function parseNum(s) {
-    var v = parseFloat(s.trim().replace(',', '.'));
+    var v = parseFloat(String(s).trim().replace(',', '.'));
     return (isNaN(v) || v < 0) ? null : v;
   }
   function fmt(v) {
     var r = Math.round(v * 10) / 10;
     return String(r).replace('.', ',');
   }
+
+  // ================= ВКЛАДКИ =================
+  function switchTab(name) {
+    document.getElementById('calcView').classList.toggle('active', name === 'calc');
+    document.getElementById('foodView').classList.toggle('active', name === 'food');
+    document.getElementById('tabCalc').classList.toggle('active', name === 'calc');
+    document.getElementById('tabFood').classList.toggle('active', name === 'food');
+  }
+
+  // ================= КАЛЬКУЛЯТОР =================
   function recalc() {
     var carbs = parseNum(document.getElementById('carbs').value);
     var perXe = parseNum(document.getElementById('perXe').value) || 12;
@@ -165,6 +386,140 @@
     document.getElementById('ins').textContent = ins || '—';
     document.getElementById('formula').textContent = f;
   }
+
+  // ================= СПИСОК ПРОДУКТОВ =================
+  function allProducts() {
+    return STANDARD_PRODUCTS.concat(customProducts);
+  }
+
+  function renderList() {
+    var query = document.getElementById('search').value.trim().toLowerCase();
+    var box = document.getElementById('plist');
+    box.innerHTML = '';
+    allProducts().forEach(function (p, i) {
+      if (query && p.name.toLowerCase().indexOf(query) === -1) return;
+      var row = document.createElement('div');
+      row.className = 'pitem' + (selected && selected.name === p.name ? ' selected' : '');
+      var n = document.createElement('span');
+      n.textContent = p.name;
+      var c = document.createElement('span');
+      c.className = 'carbs';
+      c.textContent = fmt(p.carbs) + ' г у/в';
+      row.appendChild(n); row.appendChild(c);
+      row.onclick = function () { selectProduct(p.name, p.carbs); };
+      box.appendChild(row);
+    });
+    if (!box.children.length) {
+      box.innerHTML = '<div class="pitem" style="cursor:default;color:#999">Ничего не найдено</div>';
+    }
+  }
+
+  function selectProduct(name, carbs) {
+    selected = { name: name, carbs: carbs };
+    document.getElementById('selectedCard').classList.remove('hidden');
+    document.getElementById('selName').textContent = name;
+    document.getElementById('selInfo').textContent =
+      'Углеводов: ' + fmt(carbs) + ' г на 100 г';
+    document.getElementById('selWeight').value = '';
+    renderList();
+  }
+
+  function setWeight(w) {
+    document.getElementById('selWeight').value = String(w);
+  }
+
+  // ================= СВОЙ ПРОДУКТ =================
+  function toggleCustom() {
+    document.getElementById('customForm').classList.toggle('hidden');
+  }
+
+  function saveCustom() {
+    var name = document.getElementById('customName').value.trim();
+    var carbs = parseNum(document.getElementById('customCarbs').value);
+    if (!name || carbs === null) {
+      alert('Укажите название и содержание углеводов');
+      return;
+    }
+    customProducts.push({ name: name, carbs: carbs });
+    save('customProducts', customProducts);
+    document.getElementById('customName').value = '';
+    document.getElementById('customCarbs').value = '';
+    document.getElementById('customForm').classList.add('hidden');
+    document.getElementById('search').value = '';
+    renderList();
+  }
+
+  // ================= ПРИЁМ ПИЩИ =================
+  function mealTotalCarbs() {
+    return meal.reduce(function (sum, m) {
+      return sum + m.carbs * m.weight / 100;
+    }, 0);
+  }
+
+  function renderMeal() {
+    var box = document.getElementById('mealList');
+    box.innerHTML = '';
+    meal.forEach(function (m, i) {
+      var row = document.createElement('div');
+      row.className = 'meal-item';
+      var left = document.createElement('span');
+      left.textContent = m.name + ', ' + fmt(m.weight) + ' г';
+      var right = document.createElement('span');
+      right.textContent = fmt(m.carbs * m.weight / 100) + ' г';
+      var del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = '✕';
+      del.onclick = function () {
+        meal.splice(i, 1);
+        save('meal', meal);
+        renderMeal();
+      };
+      row.appendChild(left); row.appendChild(right); row.appendChild(del);
+      box.appendChild(row);
+    });
+    var total = mealTotalCarbs();
+    var has = meal.length > 0;
+    document.getElementById('mealTotal').style.display = has ? 'flex' : 'none';
+    document.getElementById('mealCarbs').textContent = fmt(total) + ' г';
+    var perXe = parseNum(document.getElementById('perXe').value) || 12;
+    var insPerXe = parseNum(document.getElementById('insPerXe').value) || 1;
+    document.getElementById('mealXE').textContent = has
+      ? 'Итого: ' + fmt(total / perXe) + ' ХЕ → ' + fmt(total / perXe * insPerXe) + ' ед'
+      : 'Список пуст — выберите продукты выше';
+    document.getElementById('transferBtn').disabled = !has;
+    document.getElementById('clearBtn').classList.toggle('hidden', !has);
+  }
+
+  function addToMeal() {
+    var weight = parseNum(document.getElementById('selWeight').value);
+    if (!selected || weight === null || weight === 0) {
+      alert('Укажите вес порции');
+      return;
+    }
+    meal.push({ name: selected.name, carbs: selected.carbs, weight: weight });
+    save('meal', meal);
+    selected = null;
+    document.getElementById('selectedCard').classList.add('hidden');
+    renderMeal();
+    renderList();
+  }
+
+  function clearMeal() {
+    meal = [];
+    save('meal', meal);
+    renderMeal();
+  }
+
+  function transferToCalc() {
+    var total = mealTotalCarbs();
+    document.getElementById('carbs').value = fmt(total);
+    switchTab('calc');
+    recalc();
+  }
+
+  // ================= ИНИЦИАЛИЗАЦИЯ =================
+  document.getElementById('search').addEventListener('input', renderList);
+  document.getElementById('selWeight').addEventListener('input', function () {});
   ['carbs', 'perXe', 'insPerXe'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', recalc);
   });
@@ -175,6 +530,8 @@
     if (savedXe !== null) document.getElementById('perXe').value = savedXe;
     if (savedIns !== null) document.getElementById('insPerXe').value = savedIns;
   } catch (e) { /* нет доступа к localStorage */ }
+  renderList();
+  renderMeal();
   recalc();
 </script>
 </body>
