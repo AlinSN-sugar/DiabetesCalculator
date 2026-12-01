@@ -146,6 +146,11 @@
     var carbs = parseNum(document.getElementById('carbs').value);
     var perXe = parseNum(document.getElementById('perXe').value) || 12;
     var insPerXe = parseNum(document.getElementById('insPerXe').value) || 1;
+    // Сохраняем настройки в память браузера
+    try {
+      localStorage.setItem('perXe', document.getElementById('perXe').value);
+      localStorage.setItem('insPerXe', document.getElementById('insPerXe').value);
+    } catch (e) { /* приватный режим — просто не сохраняем */ }
     var xe = '', ins = '', f;
     if (carbs !== null && perXe > 0) {
       var b = carbs / perXe;
@@ -163,6 +168,13 @@
   ['carbs', 'perXe', 'insPerXe'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', recalc);
   });
+  // Восстанавливаем сохранённые настройки при открытии
+  try {
+    var savedXe = localStorage.getItem('perXe');
+    var savedIns = localStorage.getItem('insPerXe');
+    if (savedXe !== null) document.getElementById('perXe').value = savedXe;
+    if (savedIns !== null) document.getElementById('insPerXe').value = savedIns;
+  } catch (e) { /* нет доступа к localStorage */ }
   recalc();
 </script>
 </body>
