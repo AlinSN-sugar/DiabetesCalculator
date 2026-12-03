@@ -111,6 +111,17 @@
     cursor: pointer;
     font-size: 14px;
   }
+  .pcat {
+    padding: 8px 12px 4px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #2E7D32;
+    background: #f4f8f0;
+    border-bottom: 1px solid #eef1ea;
+    text-transform: none;
+    position: sticky;
+    top: 0;
+  }
   .pitem:last-child { border-bottom: none; }
   .pitem:hover { background: #f4f8f0; }
   .pitem.selected { background: #dcedd8; font-weight: 600; }
@@ -272,53 +283,171 @@
 
 <script>
   // ================= ДАННЫЕ =================
+  // cat — категория для группировки в списке
   var STANDARD_PRODUCTS = [
-    { name: 'Хлеб белый',            carbs: 49   },
-    { name: 'Хлеб чёрный',           carbs: 40   },
-    { name: 'Батон нарезной',        carbs: 50   },
-    { name: 'Макароны отварные',     carbs: 25   },
-    { name: 'Рис отварной',          carbs: 25   },
-    { name: 'Гречка отварная',       carbs: 19   },
-    { name: 'Овсяная каша',          carbs: 15   },
-    { name: 'Пшённая каша',          carbs: 26   },
-    { name: 'Манная каша',           carbs: 16   },
-    { name: 'Картофель отварной',    carbs: 17   },
-    { name: 'Картофель жареный',     carbs: 23   },
-    { name: 'Картофель фри',         carbs: 29   },
-    { name: 'Пельмени отварные',     carbs: 29   },
-    { name: 'Борщ',                  carbs: 6    },
-    { name: 'Суп гороховый',         carbs: 12   },
-    { name: 'Яблоко',                carbs: 10   },
-    { name: 'Груша',                 carbs: 10   },
-    { name: 'Банан',                 carbs: 21   },
-    { name: 'Апельсин',              carbs: 9    },
-    { name: 'Виноград',              carbs: 16   },
-    { name: 'Арбуз',                 carbs: 8    },
-    { name: 'Черешня',               carbs: 11   },
-    { name: 'Молоко 2,5%',           carbs: 4.7  },
-    { name: 'Кефир 1%',              carbs: 4    },
-    { name: 'Йогурт натуральный',    carbs: 4    },
-    { name: 'Творог 5%',             carbs: 3    },
-    { name: 'Сыр твёрдый',           carbs: 1    },
-    { name: 'Сахар',                 carbs: 100  },
-    { name: 'Мёд',                   carbs: 80   },
-    { name: 'Шоколад молочный',      carbs: 54   },
-    { name: 'Печенье сахарное',      carbs: 70   },
-    { name: 'Конфеты карамель',      carbs: 80   },
-    { name: 'Мороженое',             carbs: 22   },
-    { name: 'Кола',                  carbs: 10.6 },
-    { name: 'Сок яблочный',          carbs: 10   },
-    { name: 'Курица отварная',       carbs: 0    },
-    { name: 'Говядина отварная',     carbs: 0    },
-    { name: 'Рыба отварная',         carbs: 0    },
-    { name: 'Яйцо куриное',          carbs: 1    },
-    { name: 'Огурец',                carbs: 2.5  },
-    { name: 'Помидор',               carbs: 4    },
-    { name: 'Морковь',               carbs: 7    },
-    { name: 'Капуста белокочанная',  carbs: 5    },
-    { name: 'Свёкла отварная',       carbs: 9    },
-    { name: 'Фасоль отварная',       carbs: 8    },
-    { name: 'Орехи грецкие',         carbs: 14   }
+    // --- Мясо и белковое ---
+    { cat: '🥩 Мясо и белковое', name: 'Курица отварная',        carbs: 0    },
+    { cat: '🥩 Мясо и белковое', name: 'Куриная грудка жареная', carbs: 0    },
+    { cat: '🥩 Мясо и белковое', name: 'Говядина отварная',      carbs: 0    },
+    { cat: '🥩 Мясо и белковое', name: 'Свинина отбивная',       carbs: 0    },
+    { cat: '🥩 Мясо и белковое', name: 'Индейка отварная',       carbs: 0    },
+    { cat: '🥩 Мясо и белковое', name: 'Шашлык свиной',          carbs: 0    },
+    { cat: '🥩 Мясо и белковое', name: 'Рыба отварная',          carbs: 0    },
+    { cat: '🥩 Мясо и белковое', name: 'Яйцо куриное',           carbs: 1    },
+    { cat: '🥩 Мясо и белковое', name: 'Печень куриная',         carbs: 1    },
+    { cat: '🥩 Мясо и белковое', name: 'Ветчина',                carbs: 1    },
+    { cat: '🥩 Мясо и белковое', name: 'Колбаса варёная',        carbs: 2    },
+    { cat: '🥩 Мясо и белковое', name: 'Сосиски',                carbs: 2    },
+    { cat: '🥩 Мясо и белковое', name: 'Колбаса полукопчёная',   carbs: 4    },
+    { cat: '🥩 Мясо и белковое', name: 'Сардельки',              carbs: 4    },
+    { cat: '🥩 Мясо и белковое', name: 'Котлеты мясные',         carbs: 7    },
+
+    // --- Хлеб и выпечка ---
+    { cat: '🥖 Хлеб и выпечка', name: 'Хлеб белый',           carbs: 49 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Хлеб чёрный',          carbs: 40 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Хлеб цельнозерновой',  carbs: 41 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Батон нарезной',       carbs: 50 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Лаваш тонкий',         carbs: 56 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Бублик',               carbs: 56 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Сушки',                carbs: 73 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Сухари',               carbs: 72 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Блинчики',             carbs: 32 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Оладьи',               carbs: 34 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Пирожок с картошкой',  carbs: 40 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Пирожок с яблоком',    carbs: 39 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Пицца',                carbs: 33 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Круассан',             carbs: 46 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Вафли',                carbs: 65 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Пельмени отварные',    carbs: 29 },
+    { cat: '🥖 Хлеб и выпечка', name: 'Пельмени жареные',     carbs: 30 },
+
+    // --- Крупы и гарниры ---
+    { cat: '🍚 Крупы и гарниры', name: 'Макароны отварные',   carbs: 25 },
+    { cat: '🍚 Крупы и гарниры', name: 'Рис отварной',        carbs: 25 },
+    { cat: '🍚 Крупы и гарниры', name: 'Гречка отварная',     carbs: 19 },
+    { cat: '🍚 Крупы и гарниры', name: 'Овсяная каша',        carbs: 15 },
+    { cat: '🍚 Крупы и гарниры', name: 'Пшённая каша',        carbs: 26 },
+    { cat: '🍚 Крупы и гарниры', name: 'Манная каша',         carbs: 16 },
+    { cat: '🍚 Крупы и гарниры', name: 'Картофель отварной',  carbs: 17 },
+    { cat: '🍚 Крупы и гарниры', name: 'Картофель жареный',   carbs: 23 },
+    { cat: '🍚 Крупы и гарниры', name: 'Картофель фри',       carbs: 29 },
+    { cat: '🍚 Крупы и гарниры', name: 'Кускус отварной',     carbs: 23 },
+    { cat: '🍚 Крупы и гарниры', name: 'Булгур отварной',     carbs: 19 },
+    { cat: '🍚 Крупы и гарниры', name: 'Чечевица отварная',   carbs: 20 },
+    { cat: '🍚 Крупы и гарниры', name: 'Нут отварной',        carbs: 27 },
+    { cat: '🍚 Крупы и гарниры', name: 'Фасоль отварная',     carbs: 8  },
+    { cat: '🍚 Крупы и гарниры', name: 'Гречневая лапша',     carbs: 62 },
+    { cat: '🍚 Крупы и гарниры', name: 'Рисовая лапша',       carbs: 23 },
+    { cat: '🍚 Крупы и гарниры', name: 'Борщ',                carbs: 6  },
+    { cat: '🍚 Крупы и гарниры', name: 'Суп гороховый',       carbs: 12 },
+
+    // --- Овощи ---
+    { cat: '🥦 Овощи', name: 'Огурец',               carbs: 2.5 },
+    { cat: '🥦 Овощи', name: 'Огурцы солёные',       carbs: 2   },
+    { cat: '🥦 Овощи', name: 'Помидор',              carbs: 4   },
+    { cat: '🥦 Овощи', name: 'Морковь',              carbs: 7   },
+    { cat: '🥦 Овощи', name: 'Капуста белокочанная', carbs: 5   },
+    { cat: '🥦 Овощи', name: 'Свёкла отварная',      carbs: 9   },
+    { cat: '🥦 Овощи', name: 'Перец болгарский',     carbs: 5   },
+    { cat: '🥦 Овощи', name: 'Кабачок тушёный',      carbs: 5   },
+    { cat: '🥦 Овощи', name: 'Баклажаны жареные',    carbs: 6   },
+    { cat: '🥦 Овощи', name: 'Редис',                carbs: 3   },
+    { cat: '🥦 Овощи', name: 'Зелень (укроп, петрушка)', carbs: 6 },
+    { cat: '🥦 Овощи', name: 'Кукуруза консервированная', carbs: 11 },
+    { cat: '🥦 Овощи', name: 'Зелёный горошек',      carbs: 10  },
+    { cat: '🥦 Овощи', name: 'Оливки',               carbs: 3   },
+    { cat: '🥦 Овощи', name: 'Грибы жареные',        carbs: 2   },
+    { cat: '🥦 Овощи', name: 'Овощное рагу',         carbs: 8   },
+    { cat: '🥦 Овощи', name: 'Салат «Оливье»',       carbs: 8   },
+
+    // --- Фрукты и ягоды ---
+    { cat: '🍓 Фрукты и ягоды', name: 'Яблоко',    carbs: 10 },
+    { cat: '🍓 Фрукты и ягоды', name: 'Груша',     carbs: 10 },
+    { cat: '🍓 Фрукты и ягоды', name: 'Банан',     carbs: 21 },
+    { cat: '🍓 Фрукты и ягоды', name: 'Апельсин',  carbs: 9  },
+    { cat: '🍓 Фрукты и ягоды', name: 'Мандарины', carbs: 11 },
+    { cat: '🍓 Фрукты и ягоды', name: 'Виноград',  carbs: 16 },
+    { cat: '🍓 Фрукты и ягоды', name: 'Арбуз',     carbs: 8  },
+    { cat: '🍓 Фрукты и ягоды', name: 'Дыня',      carbs: 8  },
+    { cat: '🍓 Фрукты и ягоды', name: 'Черешня',   carbs: 11 },
+    { cat: '🍓 Фрукты и ягоды', name: 'Клубника',  carbs: 8  },
+    { cat: '🍓 Фрукты и ягоды', name: 'Малина',    carbs: 8  },
+    { cat: '🍓 Фрукты и ягоды', name: 'Смородина чёрная', carbs: 8 },
+    { cat: '🍓 Фрукты и ягоды', name: 'Клюква',    carbs: 4  },
+    { cat: '🍓 Фрукты и ягоды', name: 'Персик',    carbs: 10 },
+    { cat: '🍓 Фрукты и ягоды', name: 'Абрикосы',  carbs: 10 },
+    { cat: '🍓 Фрукты и ягоды', name: 'Слива',     carbs: 10 },
+    { cat: '🍓 Фрукты и ягоды', name: 'Киви',      carbs: 9  },
+    { cat: '🍓 Фрукты и ягоды', name: 'Ананас',    carbs: 12 },
+
+    // --- Орехи и сухофрукты ---
+    { cat: '🥜 Орехи и сухофрукты', name: 'Орехи грецкие', carbs: 14 },
+    { cat: '🥜 Орехи и сухофрукты', name: 'Арахис',        carbs: 10 },
+    { cat: '🥜 Орехи и сухофрукты', name: 'Миндаль',       carbs: 15 },
+    { cat: '🥜 Орехи и сухофрукты', name: 'Семечки подсолнечные', carbs: 11 },
+    { cat: '🥜 Орехи и сухофрукты', name: 'Финики',        carbs: 69 },
+    { cat: '🥜 Орехи и сухофрукты', name: 'Изюм',          carbs: 66 },
+    { cat: '🥜 Орехи и сухофрукты', name: 'Курага',        carbs: 53 },
+
+    // --- Молочное ---
+    { cat: '🥛 Молочное', name: 'Молоко 2,5%',        carbs: 4.7 },
+    { cat: '🥛 Молочное', name: 'Кефир 1%',           carbs: 4   },
+    { cat: '🥛 Молочное', name: 'Йогурт натуральный', carbs: 4   },
+    { cat: '🥛 Молочное', name: 'Ряженка',            carbs: 4   },
+    { cat: '🥛 Молочное', name: 'Снежок',             carbs: 8   },
+    { cat: '🥛 Молочное', name: 'Творог 5%',          carbs: 3   },
+    { cat: '🥛 Молочное', name: 'Сыр твёрдый',        carbs: 1   },
+    { cat: '🥛 Молочное', name: 'Сыр плавленый',      carbs: 4   },
+    { cat: '🥛 Молочное', name: 'Сливки 10%',         carbs: 3   },
+    { cat: '🥛 Молочное', name: 'Сметана 20%',        carbs: 3   },
+
+    // --- Сладости ---
+    { cat: '🍰 Сладости', name: 'Сахар',              carbs: 100 },
+    { cat: '🍰 Сладости', name: 'Мёд',                carbs: 80  },
+    { cat: '🍰 Сладости', name: 'Варенье',            carbs: 70  },
+    { cat: '🍰 Сладости', name: 'Шоколад молочный',   carbs: 54  },
+    { cat: '🍰 Сладости', name: 'Печенье сахарное',   carbs: 70  },
+    { cat: '🍰 Сладости', name: 'Конфеты карамель',   carbs: 80  },
+    { cat: '🍰 Сладости', name: 'Мороженое',          carbs: 22  },
+    { cat: '🍰 Сладости', name: 'Мороженое пломбир',  carbs: 21  },
+    { cat: '🍰 Сладости', name: 'Зефир',              carbs: 79  },
+    { cat: '🍰 Сладости', name: 'Мармелад',           carbs: 77  },
+    { cat: '🍰 Сладости', name: 'Халва',              carbs: 54  },
+    { cat: '🍰 Сладости', name: 'Торт бисквитный',    carbs: 50  },
+    { cat: '🍰 Сладости', name: 'Торт медовик',       carbs: 55  },
+
+    // --- Напитки ---
+    { cat: '🥤 Напитки', name: 'Кола',                    carbs: 10.6 },
+    { cat: '🥤 Напитки', name: 'Пепси',                   carbs: 11   },
+    { cat: '🥤 Напитки', name: 'Фанта',                   carbs: 12   },
+    { cat: '🥤 Напитки', name: 'Сок яблочный',            carbs: 10   },
+    { cat: '🥤 Напитки', name: 'Компот',                  carbs: 22   },
+    { cat: '🥤 Напитки', name: 'Морс клюквенный',         carbs: 13   },
+    { cat: '🥤 Напитки', name: 'Квас',                    carbs: 5    },
+    { cat: '🥤 Напитки', name: 'Какао с молоком',         carbs: 17   },
+    { cat: '🥤 Напитки', name: 'Чай с сахаром (200 мл)',  carbs: 5    },
+    { cat: '🥤 Напитки', name: 'Кофе с молоком и сахаром (200 мл)', carbs: 7 },
+
+    // --- Соусы и прочее ---
+    { cat: '🧂 Соусы и прочее', name: 'Соевый соус', carbs: 6  },
+    { cat: '🧂 Соусы и прочее', name: 'Кетчуп',      carbs: 22 },
+    { cat: '🧂 Соусы и прочее', name: 'Майонез',     carbs: 2  },
+    { cat: '🧂 Соусы и прочее', name: 'Чипсы',       carbs: 49 },
+    { cat: '🧂 Соусы и прочее', name: 'Попкорн',     carbs: 78 }
+  ];
+
+  var CATEGORY_ORDER = [
+    '🥩 Мясо и белковое',
+    '🥖 Хлеб и выпечка',
+    '🍚 Крупы и гарниры',
+    '🥦 Овощи',
+    '🍓 Фрукты и ягоды',
+    '🥜 Орехи и сухофрукты',
+    '🥛 Молочное',
+    '🍰 Сладости',
+    '🥤 Напитки',
+    '🧂 Соусы и прочее',
+    '⭐ Мои продукты'
   ];
 
   // ================= СОСТОЯНИЕ =================
@@ -381,25 +510,43 @@
 
   // ================= СПИСОК ПРОДУКТОВ =================
   function allProducts() {
-    return STANDARD_PRODUCTS.concat(customProducts);
+    var custom = customProducts.map(function (p) {
+      return { name: p.name, carbs: p.carbs, cat: '⭐ Мои продукты' };
+    });
+    return STANDARD_PRODUCTS.concat(custom);
+  }
+
+  function productRow(p) {
+    var row = document.createElement('div');
+    row.className = 'pitem' + (selected && selected.name === p.name ? ' selected' : '');
+    var n = document.createElement('span');
+    n.textContent = p.name;
+    var c = document.createElement('span');
+    c.className = 'carbs';
+    c.textContent = fmt(p.carbs) + ' г у/в';
+    row.appendChild(n); row.appendChild(c);
+    row.onclick = function () { selectProduct(p.name, p.carbs); };
+    return row;
   }
 
   function renderList() {
     var query = document.getElementById('search').value.trim().toLowerCase();
     var box = document.getElementById('plist');
     box.innerHTML = '';
-    allProducts().forEach(function (p, i) {
+    // Группируем подходящие продукты по категориям
+    var groups = {};
+    allProducts().forEach(function (p) {
       if (query && p.name.toLowerCase().indexOf(query) === -1) return;
-      var row = document.createElement('div');
-      row.className = 'pitem' + (selected && selected.name === p.name ? ' selected' : '');
-      var n = document.createElement('span');
-      n.textContent = p.name;
-      var c = document.createElement('span');
-      c.className = 'carbs';
-      c.textContent = fmt(p.carbs) + ' г у/в';
-      row.appendChild(n); row.appendChild(c);
-      row.onclick = function () { selectProduct(p.name, p.carbs); };
-      box.appendChild(row);
+      (groups[p.cat] = groups[p.cat] || []).push(p);
+    });
+    CATEGORY_ORDER.forEach(function (cat) {
+      var items = groups[cat];
+      if (!items || !items.length) return;
+      var header = document.createElement('div');
+      header.className = 'pcat';
+      header.textContent = cat;
+      box.appendChild(header);
+      items.forEach(function (p) { box.appendChild(productRow(p)); });
     });
     if (!box.children.length) {
       box.innerHTML = '<div class="pitem" style="cursor:default;color:#999">Ничего не найдено</div>';
