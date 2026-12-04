@@ -196,9 +196,12 @@
   <!-- ================= ВКЛАДКА КАЛЬКУЛЯТОР ================= -->
   <div class="view active" id="calcView">
     <div class="card green">
-      <div class="card-title">🩸 Углеводы в порции</div>
-      <label>Углеводы, грамм</label>
+      <div class="card-title">🩸 Углеводы в 100 г продукта</div>
+      <label>Углеводов в 100 г, грамм</label>
       <input id="carbs" type="text" inputmode="decimal" placeholder="например, 60">
+      <div style="height:10px"></div>
+      <label>Вес съеденного продукта, грамм</label>
+      <input id="eatenWeight" type="text" inputmode="decimal" placeholder="например, 250">
     </div>
 
     <div class="results">
@@ -485,7 +488,8 @@
 
   // ================= КАЛЬКУЛЯТОР =================
   function recalc() {
-    var carbs = parseNum(document.getElementById('carbs').value);
+    var carbs100 = parseNum(document.getElementById('carbs').value);
+    var weight = parseNum(document.getElementById('eatenWeight').value);
     var perXe = parseNum(document.getElementById('perXe').value) || 12;
     var insPerXe = parseNum(document.getElementById('insPerXe').value) || 1;
     // Сохраняем настройки в память браузера
@@ -493,15 +497,17 @@
       localStorage.setItem('perXe', document.getElementById('perXe').value);
       localStorage.setItem('insPerXe', document.getElementById('insPerXe').value);
     } catch (e) { /* приватный режим — просто не сохраняем */ }
+    var carbs = (carbs100 !== null && weight !== null) ? carbs100 * weight / 100 : null;
     var xe = '', ins = '', f;
     if (carbs !== null && perXe > 0) {
       var b = carbs / perXe;
       xe = fmt(b);
       ins = fmt(b * insPerXe);
-      f = carbs + ' г ÷ ' + perXe + ' = ' + xe + ' ХЕ;  ' +
+      f = carbs100 + ' г × ' + fmt(weight) + ' ÷ 100 = ' + fmt(carbs) + ' г;  ' +
+          fmt(carbs) + ' г ÷ ' + perXe + ' = ' + xe + ' ХЕ;  ' +
           xe + ' ХЕ × ' + fmt(insPerXe) + ' = ' + ins + ' ед';
     } else {
-      f = 'Введите углеводы, чтобы увидеть расчёт';
+      f = 'Введите углеводы в 100 г и вес, чтобы увидеть расчёт';
     }
     document.getElementById('xe').textContent = xe || '—';
     document.getElementById('ins').textContent = ins || '—';
@@ -652,6 +658,7 @@
   function transferToCalc() {
     var total = mealTotalCarbs();
     document.getElementById('carbs').value = fmt(total);
+    document.getElementById('eatenWeight').value = '100';
     switchTab('calc');
     recalc();
   }
@@ -659,7 +666,7 @@
   // ================= ИНИЦИАЛИЗАЦИЯ =================
   document.getElementById('search').addEventListener('input', renderList);
   document.getElementById('selWeight').addEventListener('input', function () {});
-  ['carbs', 'perXe', 'insPerXe'].forEach(function (id) {
+  ['carbs', 'eatenWeight', 'perXe', 'insPerXe'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', recalc);
   });
   // Восстанавливаем сохранённые настройки при открытии
