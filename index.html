@@ -3,6 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#2E7D32">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Диабет">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Калькулятор Диабетика</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -181,7 +189,12 @@
   }
   .custom-form { margin-top: 10px; }
   .hidden { display: none; }
-  .bg-card .card-title { margin-bottom: 6px; }
+  .carbs-row { display: flex; gap: 10px; }
+  .carbs-row .field { flex: 1; min-width: 0; }
+  .carbs-row input { padding: 10px 12px; font-size: 16px; }
+  .bg-card { position: relative; overflow: hidden; padding-top: 10px; padding-bottom: 6px; min-height: 170px; }
+  .bg-card > * { position: relative; z-index: 1; }
+  .bg-card .card-title { margin-bottom: 2px; }
   .bg-row { display: flex; align-items: baseline; gap: 10px; }
   .bg-value { font-size: 26px; font-weight: 700; color: #2E7D32; }
   .bg-value.high { color: #C62828; }
@@ -192,12 +205,23 @@
     background: none; border: none; cursor: pointer;
     font-size: 14px; padding: 2px 4px; align-self: center;
   }
+  .bg-chart {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    width: 100%; height: 100%; margin: 0;
+    z-index: 0; pointer-events: none;
+  }
+  .bg-target { stroke: #c9d3c6; stroke-width: 1; stroke-dasharray: 4 4; stroke-opacity: .7; }
+  .bg-axis { font-size: 9px; fill: #96a094; }
+  #bgLine { stroke: #2E7D32; stroke-opacity: .5; }
+  #bgLine.high { stroke: #C62828; }
+  #bgLine.low { stroke: #E65100; }
+  .bg-card.warn-high { background: #FDECEA; border-color: #C62828; }
+  .bg-card.warn-low  { background: #FFF3E0; border-color: #E65100; }
+  .bg-card.warn-old  { background: #FFFDE7; border-color: #F9A825; }
 </style>
 </head>
 <body>
 <div class="phone">
-  <h1>Калькулятор Диабетика</h1>
-
   <div class="tabs">
     <button class="tab active" id="tabCalc" onclick="switchTab('calc')">🧮 Калькулятор</button>
     <button class="tab" id="tabFood" onclick="switchTab('food')">🍽 Продукты</button>
@@ -206,7 +230,7 @@
   <!-- ================= ВКЛАДКА КАЛЬКУЛЯТОР ================= -->
   <div class="view active" id="calcView">
     <!-- текущий сахар с Nightscout -->
-    <div class="card white bg-card">
+    <div class="card white bg-card" id="bgCard">
       <div class="card-title">🩸 Сахар в крови</div>
       <div class="bg-row">
         <span class="bg-value" id="bgValue">—</span>
@@ -214,15 +238,21 @@
         <span class="bg-time" id="bgNote"></span>
         <button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button>
       </div>
+      <svg id="bgChart" class="bg-chart hidden"></svg>
     </div>
 
     <div class="card green">
       <div class="card-title">🥖 Углеводы в 100 г продукта</div>
-      <label>Углеводов в 100 г, грамм</label>
-      <input id="carbs" type="text" inputmode="decimal" placeholder="например, 60">
-      <div style="height:10px"></div>
-      <label>Вес съеденного продукта, грамм</label>
-      <input id="eatenWeight" type="text" inputmode="decimal" placeholder="например, 250">
+      <div class="carbs-row">
+        <div class="field">
+          <label>Углеводов в 100 г, грамм</label>
+          <input id="carbs" type="text" inputmode="decimal" placeholder="например, 60">
+        </div>
+        <div class="field">
+          <label>Вес съеденного, грамм</label>
+          <input id="eatenWeight" type="text" inputmode="decimal" placeholder="например, 250">
+        </div>
+      </div>
     </div>
 
     <div class="results">
@@ -240,11 +270,16 @@
 
     <div class="card white">
       <div class="card-title">⚙ Настройки</div>
-      <label>Грамм углеводов в 1 ХЕ</label>
-      <input id="perXe" type="text" inputmode="decimal" value="12">
-      <div style="height:10px"></div>
-      <label>Единиц инсулина на 1 ХЕ</label>
-      <input id="insPerXe" type="text" inputmode="decimal" value="1">
+      <div class="carbs-row">
+        <div class="field">
+          <label>Грамм углеводов в 1 ХЕ</label>
+          <input id="perXe" type="text" inputmode="decimal" value="12">
+        </div>
+        <div class="field">
+          <label>Единиц инсулина на 1 ХЕ</label>
+          <input id="insPerXe" type="text" inputmode="decimal" value="1">
+        </div>
+      </div>
       <div class="note">Подберите коэффициенты вместе с врачом.
         Настройки сохраняются автоматически (в приложении).</div>
     </div>
@@ -698,33 +733,112 @@
     'RATE OUT OF RANGE': '— вне диапазона'
   };
 
+  var BG_HIGH = 10, BG_LOW = 4, STALE_MINS = 15;
+  var CHART_HOURS = 3, MGDL_MIN = 2 * 18, MGDL_MAX = 16 * 18;
+
+  var lastBgData = null;
+  var SVGNS = 'http://www.w3.org/2000/svg';
+
+  function bgChartEl(tag, attrs) {
+    var el = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) el.setAttribute(k, attrs[k]);
+    return el;
+  }
+
+  function fmtClock(d) {
+    var m = d.getMinutes();
+    return d.getHours() + ':' + (m < 10 ? '0' + m : m);
+  }
+
+  function renderBgChart(data) {
+    var svg = document.getElementById('bgChart');
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var pts = data.filter(function (e) { return e.sgv !== undefined; })
+      .sort(function (a, b) { return a.date - b.date; });
+    var cutoff = Date.now() - CHART_HOURS * 3600 * 1000;
+    pts = pts.filter(function (e) { return e.date >= cutoff; });
+    if (pts.length < 2) {
+      svg.classList.add('hidden');
+      return;
+    }
+    svg.classList.remove('hidden'); // снять display:none до измерения размеров
+    // 1:1 координаты — подписи не искажаются
+    var rect = svg.getBoundingClientRect();
+    var W = Math.max(100, Math.round(rect.width));
+    var H = Math.max(40, Math.round(rect.height));
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    var padL = 20, padR = 6, padT = 3, padB = 12;
+    var t0 = pts[0].date, t1 = Date.now();
+    var span = Math.max(t1 - t0, 60000);
+    function X(t) { return padL + (t - t0) / span * (W - padL - padR); }
+    function Y(mmol) { return H - padB - (mmol - 2) / 14 * (H - padT - padB); }
+    // шкала сахара: целевые уровни 4 и 10
+    [4, 10].forEach(function (m) {
+      svg.appendChild(bgChartEl('line',
+        { x1: padL, y1: Y(m), x2: W - padR, y2: Y(m), 'class': 'bg-target' }));
+      var lbl = bgChartEl('text', { x: 2, y: Y(m) + 3, 'class': 'bg-axis' });
+      lbl.textContent = m;
+      svg.appendChild(lbl);
+    });
+    // шкала времени: начало, середина, «сейчас»
+    [0, 0.5, 1].forEach(function (f, i) {
+      var lbl = bgChartEl('text',
+        { x: X(t0 + f * span), y: H - 2, 'class': 'bg-axis',
+          'text-anchor': i === 0 ? 'start' : (i === 2 ? 'end' : 'middle') });
+      lbl.textContent = i === 2 ? 'сейчас' : fmtClock(new Date(t0 + f * span));
+      svg.appendChild(lbl);
+    });
+    var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
+    var str = pts.map(function (e) {
+      var mmol = Math.min(Math.max(e.sgv / MGDL_PER_MMOL, 2), 16);
+      return X(e.date).toFixed(1) + ',' + Y(mmol).toFixed(1);
+    }).join(' ');
+    var line = bgChartEl('polyline',
+      { id: 'bgLine', points: str, fill: 'none', 'stroke-width': 2 });
+    if (mmolLast > BG_HIGH) line.setAttribute('class', 'high');
+    else if (mmolLast < BG_LOW) line.setAttribute('class', 'low');
+    svg.appendChild(line);
+    svg.classList.remove('hidden');
+  }
+
   function refreshBg() {
+    var card = document.getElementById('bgCard');
     var v = document.getElementById('bgValue');
     var t = document.getElementById('bgTrend');
     var n = document.getElementById('bgNote');
-    fetch(NS_URL + '/api/v1/entries.json?count=1')
+    fetch(NS_URL + '/api/v1/entries.json?count=40')
       .then(function (r) { return r.json(); })
       .then(function (data) {
         if (!data || !data.length || data[0].sgv === undefined) {
           v.textContent = '—';
           t.textContent = '';
           n.textContent = 'нет данных';
+          document.getElementById('bgChart').classList.add('hidden');
           return;
         }
         var e = data[0];
         var mmol = e.sgv / MGDL_PER_MMOL;
         v.textContent = fmt(mmol);
         v.classList.remove('high', 'low');
-        if (mmol > 10) v.classList.add('high');
-        else if (mmol < 4) v.classList.add('low');
+        if (mmol > BG_HIGH) v.classList.add('high');
+        else if (mmol < BG_LOW) v.classList.add('low');
         t.textContent = DIRECTIONS[e.direction] || '';
         var mins = Math.max(0, Math.round((Date.now() - e.date) / 60000));
         n.textContent = mins + ' мин назад';
+        // предупреждения
+        card.classList.remove('warn-high', 'warn-low', 'warn-old');
+        if (mmol > BG_HIGH) card.classList.add('warn-high');
+        else if (mmol < BG_LOW) card.classList.add('warn-low');
+        else if (mins > STALE_MINS) card.classList.add('warn-old');
+        if (mins > STALE_MINS) n.textContent = '⚠ ' + mins + ' мин назад';
+        lastBgData = data;
+        renderBgChart(data);
       })
       .catch(function () {
         v.textContent = '—';
         t.textContent = '';
         n.textContent = 'нет связи';
+        document.getElementById('bgChart').classList.add('hidden');
       });
   }
 
@@ -747,6 +861,17 @@
   refreshBg();
   // Обновляем сахар каждые 2 минуты
   setInterval(refreshBg, 2 * 60 * 1000);
+
+  // PWA: регистрация service worker (работает на https и localhost)
+  if ('serviceWorker' in navigator &&
+      (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(function () { });
+  }
+
+  // Перестраиваем график при изменении размера окна
+  window.addEventListener('resize', function () {
+    if (lastBgData) renderBgChart(lastBgData);
+  });
 </script>
 </body>
 </html>
