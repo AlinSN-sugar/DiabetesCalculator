@@ -74,12 +74,11 @@
   }
   input:focus { border-color: #2E7D32; }
   .results { display: flex; gap: 12px; margin-bottom: 14px; }
-  .result { flex: 1; border-radius: 16px; padding: 16px 12px; text-align: center; }
+  .result { flex: 1; border-radius: 16px; padding: 6px 12px; text-align: center; }
   .result.xe { background: #B9F0B4; }
   .result.ins { background: #D3E4FF; }
-  .result .icon { font-size: 22px; }
-  .result .name { font-size: 12px; color: #3d4a3e; margin-top: 4px; }
-  .result .value { font-size: 36px; font-weight: 700; color: #143a17; margin-top: 2px; }
+  .result .name { font-size: 11px; color: #3d4a3e; margin-top: 1px; }
+  .result .value { font-size: 24px; font-weight: 700; color: #143a17; margin-top: 1px; }
   .result.ins .value { color: #0a2f5c; }
   .result .unit { font-size: 12px; color: #63755f; }
   .note { font-size: 11.5px; color: #7c887d; margin-top: 10px; line-height: 1.4; }
@@ -182,6 +181,17 @@
   }
   .custom-form { margin-top: 10px; }
   .hidden { display: none; }
+  .bg-card .card-title { margin-bottom: 6px; }
+  .bg-row { display: flex; align-items: baseline; gap: 10px; }
+  .bg-value { font-size: 26px; font-weight: 700; color: #2E7D32; }
+  .bg-value.high { color: #C62828; }
+  .bg-value.low { color: #E65100; }
+  .bg-trend { font-size: 12.5px; color: #63755f; }
+  .bg-time { font-size: 11.5px; color: #9aa598; margin-left: auto; }
+  .bg-refresh {
+    background: none; border: none; cursor: pointer;
+    font-size: 14px; padding: 2px 4px; align-self: center;
+  }
 </style>
 </head>
 <body>
@@ -195,8 +205,19 @@
 
   <!-- ================= ВКЛАДКА КАЛЬКУЛЯТОР ================= -->
   <div class="view active" id="calcView">
+    <!-- текущий сахар с Nightscout -->
+    <div class="card white bg-card">
+      <div class="card-title">🩸 Сахар в крови</div>
+      <div class="bg-row">
+        <span class="bg-value" id="bgValue">—</span>
+        <span class="bg-trend" id="bgTrend"></span>
+        <span class="bg-time" id="bgNote"></span>
+        <button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button>
+      </div>
+    </div>
+
     <div class="card green">
-      <div class="card-title">🩸 Углеводы в 100 г продукта</div>
+      <div class="card-title">🥖 Углеводы в 100 г продукта</div>
       <label>Углеводов в 100 г, грамм</label>
       <input id="carbs" type="text" inputmode="decimal" placeholder="например, 60">
       <div style="height:10px"></div>
@@ -206,13 +227,11 @@
 
     <div class="results">
       <div class="result xe">
-        <div class="icon">📊</div>
         <div class="name">Хлебные единицы</div>
         <div class="value" id="xe">—</div>
         <div class="unit">ХЕ</div>
       </div>
       <div class="result ins">
-        <div class="icon">💊</div>
         <div class="name">Доза инсулина</div>
         <div class="value" id="ins">—</div>
         <div class="unit">ед</div>
@@ -663,6 +682,52 @@
     recalc();
   }
 
+  // ================= САХАР В КРОВИ (NIGHTSCOUT) =================
+  var NS_URL = 'https://alinsn.nightaps.com';
+  // Nightscout хранит значения в мг/дл; отображаем в ммоль/л (как настроено на сервере)
+  var MGDL_PER_MMOL = 18;
+  var DIRECTIONS = {
+    'DoubleUp': '↑↑ быстро растёт',
+    'SingleUp': '↑ растёт',
+    'FortyFiveUp': '↗ повышается',
+    'Flat': '→ стабильно',
+    'FortyFiveDown': '↘ понижается',
+    'SingleDown': '↓ снижается',
+    'DoubleDown': '↓↓ быстро снижается',
+    'NOT COMPUTABLE': '— нет данных',
+    'RATE OUT OF RANGE': '— вне диапазона'
+  };
+
+  function refreshBg() {
+    var v = document.getElementById('bgValue');
+    var t = document.getElementById('bgTrend');
+    var n = document.getElementById('bgNote');
+    fetch(NS_URL + '/api/v1/entries.json?count=1')
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (!data || !data.length || data[0].sgv === undefined) {
+          v.textContent = '—';
+          t.textContent = '';
+          n.textContent = 'нет данных';
+          return;
+        }
+        var e = data[0];
+        var mmol = e.sgv / MGDL_PER_MMOL;
+        v.textContent = fmt(mmol);
+        v.classList.remove('high', 'low');
+        if (mmol > 10) v.classList.add('high');
+        else if (mmol < 4) v.classList.add('low');
+        t.textContent = DIRECTIONS[e.direction] || '';
+        var mins = Math.max(0, Math.round((Date.now() - e.date) / 60000));
+        n.textContent = mins + ' мин назад';
+      })
+      .catch(function () {
+        v.textContent = '—';
+        t.textContent = '';
+        n.textContent = 'нет связи';
+      });
+  }
+
   // ================= ИНИЦИАЛИЗАЦИЯ =================
   document.getElementById('search').addEventListener('input', renderList);
   document.getElementById('selWeight').addEventListener('input', function () {});
@@ -679,6 +744,9 @@
   renderList();
   renderMeal();
   recalc();
+  refreshBg();
+  // Обновляем сахар каждые 2 минуты
+  setInterval(refreshBg, 2 * 60 * 1000);
 </script>
 </body>
 </html>
