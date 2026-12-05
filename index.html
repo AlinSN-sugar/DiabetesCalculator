@@ -126,6 +126,8 @@
     background: #f4f8f0;
     border-bottom: 1px solid #eef1ea;
     text-transform: none;
+    cursor: pointer;
+    user-select: none;
     position: sticky;
     top: 0;
   }
@@ -189,6 +191,13 @@
   }
   .custom-form { margin-top: 10px; }
   .hidden { display: none; }
+  .gi-hint {
+    font-size: 11.5px; line-height: 1.4; border-radius: 8px;
+    padding: 7px 9px; margin: 8px 0 10px;
+  }
+  .gi-fast { background: #FFE9E3; color: #922B21; }
+  .gi-mid  { background: #FFF4D6; color: #7d6608; }
+  .gi-slow { background: #E3F2E1; color: #2E5A31; }
   .carbs-row { display: flex; gap: 10px; }
   .carbs-row .field { flex: 1; min-width: 0; }
   .carbs-row input { padding: 10px 12px; font-size: 16px; }
@@ -268,6 +277,8 @@
       </div>
     </div>
 
+    <div class="gi-hint hidden" id="doseHint"></div>
+
     <div class="card white">
       <div class="card-title">⚙ Настройки</div>
       <div class="carbs-row">
@@ -318,6 +329,9 @@
         <div style="height:8px"></div>
         <label>Углеводов на 100 г</label>
         <input id="customCarbs" type="text" inputmode="decimal" placeholder="например, 32">
+        <div style="height:8px"></div>
+        <label>Гликемический индекс (необязательно, 0–100)</label>
+        <input id="customGi" type="text" inputmode="decimal" placeholder="например, 50">
         <button class="btn primary" onclick="saveCustom()">Сохранить продукт</button>
       </div>
     </div>
@@ -490,8 +504,124 @@
     { cat: '🧂 Соусы и прочее', name: 'Кетчуп',      carbs: 22 },
     { cat: '🧂 Соусы и прочее', name: 'Майонез',     carbs: 2  },
     { cat: '🧂 Соусы и прочее', name: 'Чипсы',       carbs: 49 },
-    { cat: '🧂 Соусы и прочее', name: 'Попкорн',     carbs: 78 }
+    { cat: '🧂 Соусы и прочее', name: 'Попкорн',     carbs: 78 },
+
+    // --- Магазинные продукты ---
+    { cat: '🛒 Магазинные продукты', name: 'Шоколадная паста',           carbs: 57 },
+    { cat: '🛒 Магазинные продукты', name: 'Батончик Киндер',            carbs: 53 },
+    { cat: '🛒 Магазинные продукты', name: 'Батончик Сникерс',           carbs: 60 },
+    { cat: '🛒 Магазинные продукты', name: 'Батончик Марс',              carbs: 68 },
+    { cat: '🛒 Магазинные продукты', name: 'Батончик Твикс',             carbs: 62 },
+    { cat: '🛒 Магазинные продукты', name: 'Протеиновый батончик',       carbs: 35 },
+    { cat: '🛒 Магазинные продукты', name: 'Батончик мюсли',             carbs: 65 },
+    { cat: '🛒 Магазинные продукты', name: 'Печенье Орео',               carbs: 71 },
+    { cat: '🛒 Магазинные продукты', name: 'Печенье юбилейное',          carbs: 70 },
+    { cat: '🛒 Магазинные продукты', name: 'Пряники',                    carbs: 77 },
+    { cat: '🛒 Магазинные продукты', name: 'Тёмный шоколад 70%',         carbs: 32 },
+    { cat: '🛒 Магазинные продукты', name: 'Сгущённое молоко',           carbs: 55 },
+    { cat: '🛒 Магазинные продукты', name: 'Творожок глазированный',     carbs: 26 },
+    { cat: '🛒 Магазинные продукты', name: 'Йогурт питьевой с сахаром',  carbs: 12 },
+    { cat: '🛒 Магазинные продукты', name: 'Мюсли с сахаром',            carbs: 65 },
+    { cat: '🛒 Магазинные продукты', name: 'Кукурузные палочки',         carbs: 78 },
+    { cat: '🛒 Магазинные продукты', name: 'Хлебцы пшеничные',           carbs: 70 },
+    { cat: '🛒 Магазинные продукты', name: 'Сухарики со вкусом',         carbs: 65 },
+    { cat: '🛒 Магазинные продукты', name: 'Лапша быстрого приготовления', carbs: 62 },
+    { cat: '🛒 Магазинные продукты', name: 'Картофельное пюре из порошка', carbs: 80 },
+    { cat: '🛒 Магазинные продукты', name: 'Мороженое эскимо',           carbs: 25 },
+
+    // --- Готовые блюда ---
+    { cat: '🍳 Готовые блюда', name: 'Яичница',                  carbs: 1  },
+    { cat: '🍳 Готовые блюда', name: 'Омлет',                    carbs: 2  },
+    { cat: '🍳 Готовые блюда', name: 'Бутерброд с сыром',        carbs: 30 },
+    { cat: '🍳 Готовые блюда', name: 'Бутерброд с колбасой',     carbs: 32 },
+    { cat: '🍳 Готовые блюда', name: 'Хот-дог',                  carbs: 35 },
+    { cat: '🍳 Готовые блюда', name: 'Гамбургер',                carbs: 28 },
+    { cat: '🍳 Готовые блюда', name: 'Чизбургер',                carbs: 27 },
+    { cat: '🍳 Готовые блюда', name: 'Шаурма',                   carbs: 25 },
+    { cat: '🍳 Готовые блюда', name: 'Сосиска в тесте',          carbs: 35 },
+    { cat: '🍳 Готовые блюда', name: 'Наггетсы',                 carbs: 18 },
+    { cat: '🍳 Готовые блюда', name: 'Картофель по-деревенски',  carbs: 30 },
+    { cat: '🍳 Готовые блюда', name: 'Драники',                  carbs: 28 },
+    { cat: '🍳 Готовые блюда', name: 'Панкейки',                 carbs: 45 },
+    { cat: '🍳 Готовые блюда', name: 'Вареники с картошкой',     carbs: 30 },
+    { cat: '🍳 Готовые блюда', name: 'Голубцы',                  carbs: 10 },
+    { cat: '🍳 Готовые блюда', name: 'Плов',                     carbs: 45 },
+    { cat: '🍳 Готовые блюда', name: 'Макароны по-флотски',      carbs: 20 },
+    { cat: '🍳 Готовые блюда', name: 'Суп куриный с лапшой',     carbs: 10 },
+    { cat: '🍳 Готовые блюда', name: 'Винегрет',                 carbs: 12 },
+    { cat: '🍳 Готовые блюда', name: 'Творожная запеканка',      carbs: 18 }
   ];
+
+  // Гликемический индекс (GI) — ориентировочные значения для подсказок
+  // о скорости подъёма сахара. На размер дозы не влияет.
+  var PRODUCT_GI = {
+    // Мясо и белковое
+    'Курица отварная': 0, 'Куриная грудка жареная': 0, 'Говядина отварная': 0,
+    'Свинина отбивная': 0, 'Индейка отварная': 0, 'Шашлык свиной': 0,
+    'Рыба отварная': 0, 'Яйцо куриное': 0, 'Печень куриная': 0, 'Ветчина': 0,
+    'Колбаса варёная': 0, 'Сосиски': 0, 'Колбаса полукопчёная': 0,
+    'Сардельки': 0, 'Котлеты мясные': 40,
+    // Хлеб и выпечка
+    'Хлеб белый': 75, 'Хлеб чёрный': 65, 'Хлеб цельнозерновой': 50,
+    'Батон нарезной': 72, 'Лаваш тонкий': 71, 'Бублик': 70, 'Сушки': 75,
+    'Сухари': 75, 'Блинчики': 40, 'Оладьи': 45, 'Пирожок с картошкой': 55,
+    'Пирожок с яблоком': 45, 'Пицца': 60, 'Круассан': 67, 'Вафли': 76,
+    'Пельмени отварные': 50, 'Пельмени жареные': 55,
+    // Крупы и гарниры
+    'Макароны отварные': 50, 'Рис отварной': 65, 'Гречка отварная': 50,
+    'Овсяная каша': 55, 'Пшённая каша': 50, 'Манная каша': 65,
+    'Картофель отварной': 70, 'Картофель жареный': 75, 'Картофель фри': 75,
+    'Кускус отварной': 65, 'Булгур отварной': 48, 'Чечевица отварная': 30,
+    'Нут отварной': 28, 'Фасоль отварная': 38, 'Гречневая лапша': 50,
+    'Рисовая лапша': 53, 'Борщ': 15, 'Суп гороховый': 30,
+    // Овощи
+    'Огурец': 15, 'Огурцы солёные': 15, 'Помидор': 15, 'Морковь': 35,
+    'Капуста белокочанная': 15, 'Свёкла отварная': 64, 'Перец болгарский': 15,
+    'Кабачок тушёный': 15, 'Баклажаны жареные': 15, 'Редис': 15,
+    'Зелень (укроп, петрушка)': 15, 'Кукуруза консервированная': 55,
+    'Зелёный горошек': 48, 'Оливки': 15, 'Грибы жареные': 15,
+    'Овощное рагу': 15, 'Салат «Оливье»': 45,
+    // Фрукты и ягоды
+    'Яблоко': 30, 'Груша': 33, 'Банан': 51, 'Апельсин': 40, 'Мандарины': 45,
+    'Виноград': 50, 'Арбуз': 72, 'Дыня': 65, 'Черешня': 25, 'Клубника': 40,
+    'Малина': 30, 'Смородина чёрная': 30, 'Клюква': 45, 'Персик': 42,
+    'Абрикосы': 34, 'Слива': 35, 'Киви': 50, 'Ананас': 59,
+    // Орехи и сухофрукты
+    'Орехи грецкие': 15, 'Арахис': 14, 'Миндаль': 15,
+    'Семечки подсолнечные': 15, 'Финики': 62, 'Изюм': 59, 'Курага': 35,
+    // Молочное
+    'Молоко 2,5%': 30, 'Кефир 1%': 30, 'Йогурт натуральный': 35,
+    'Ряженка': 30, 'Снежок': 30, 'Творог 5%': 30, 'Сыр твёрдый': 0,
+    'Сыр плавленый': 0, 'Сливки 10%': 30, 'Сметана 20%': 30,
+    // Сладости
+    'Сахар': 65, 'Мёд': 60, 'Варенье': 70, 'Шоколад молочный': 45,
+    'Печенье сахарное': 70, 'Конфеты карамель': 80, 'Мороженое': 60,
+    'Мороженое пломбир': 55, 'Зефир': 67, 'Мармелад': 65, 'Халва': 60,
+    'Торт бисквитный': 65, 'Торт медовик': 70,
+    // Напитки
+    'Кола': 63, 'Пепси': 63, 'Фанта': 65, 'Сок яблочный': 40,
+    'Компот': 45, 'Морс клюквенный': 40, 'Квас': 45,
+    'Какао с молоком': 35, 'Чай с сахаром (200 мл)': 65,
+    'Кофе с молоком и сахаром (200 мл)': 60,
+    // Соусы и прочее
+    'Соевый соус': 20, 'Кетчуп': 55, 'Майонез': 0, 'Чипсы': 56, 'Попкорн': 65,
+    // Магазинные продукты
+    'Шоколадная паста': 30, 'Батончик Киндер': 45, 'Батончик Сникерс': 50,
+    'Батончик Марс': 65, 'Батончик Твикс': 50, 'Протеиновый батончик': 40,
+    'Батончик мюсли': 60, 'Печенье Орео': 65, 'Печенье юбилейное': 70,
+    'Пряники': 65, 'Тёмный шоколад 70%': 25, 'Сгущённое молоко': 60,
+    'Творожок глазированный': 40, 'Йогурт питьевой с сахаром': 35,
+    'Мюсли с сахаром': 60, 'Кукурузные палочки': 78, 'Хлебцы пшеничные': 70,
+    'Сухарики со вкусом': 65, 'Лапша быстрого приготовления': 55,
+    'Картофельное пюре из порошка': 80, 'Мороженое эскимо': 60,
+    // Готовые блюда
+    'Яичница': 0, 'Омлет': 0, 'Бутерброд с сыром': 70, 'Бутерброд с колбасой': 70,
+    'Хот-дог': 65, 'Гамбургер': 55, 'Чизбургер': 55, 'Шаурма': 55,
+    'Сосиска в тесте': 60, 'Наггетсы': 50, 'Картофель по-деревенски': 70,
+    'Драники': 70, 'Панкейки': 65, 'Вареники с картошкой': 55, 'Голубцы': 45,
+    'Плов': 60, 'Макароны по-флотски': 50, 'Суп куриный с лапшой': 30,
+    'Винегрет': 50, 'Творожная запеканка': 40
+  };
 
   var CATEGORY_ORDER = [
     '🥩 Мясо и белковое',
@@ -503,6 +633,8 @@
     '🥛 Молочное',
     '🍰 Сладости',
     '🥤 Напитки',
+    '🛒 Магазинные продукты',
+    '🍳 Готовые блюда',
     '🧂 Соусы и прочее',
     '⭐ Мои продукты'
   ];
@@ -541,6 +673,42 @@
   }
 
   // ================= КАЛЬКУЛЯТОР =================
+  var contextGi = null; // GI последнего перенесённого приёма пищи
+
+  function mealWeightedGi() {
+    var giSum = 0, giCarbs = 0;
+    meal.forEach(function (m) {
+      if (m.gi !== undefined && m.gi !== null) {
+        var c = m.carbs * m.weight / 100;
+        giSum += m.gi * c;
+        giCarbs += c;
+      }
+    });
+    return giCarbs > 0 ? giSum / giCarbs : null;
+  }
+
+  function setDoseHint() {
+    var h = document.getElementById('doseHint');
+    if (contextGi === null || contextGi === undefined) {
+      h.classList.add('hidden');
+      return;
+    }
+    var gi = Math.round(contextGi);
+    if (gi >= 70) {
+      h.textContent = '⚡ Быстрые углеводы (GI ' + gi + ') — режим: стандартный болюс, ' +
+        'ввести за 15–20 минут до еды';
+      h.className = 'gi-hint gi-fast';
+    } else if (gi >= 56) {
+      h.textContent = 'Средние углеводы (GI ' + gi + ') — режим: стандартный болюс, ' +
+        'ввести в начале еды';
+      h.className = 'gi-hint gi-mid';
+    } else {
+      h.textContent = 'Медленные углеводы (GI ' + gi + ') — режим: растянутый или ' +
+        'многоволновый болюс';
+      h.className = 'gi-hint gi-slow';
+    }
+  }
+
   function recalc() {
     var carbs100 = parseNum(document.getElementById('carbs').value);
     var weight = parseNum(document.getElementById('eatenWeight').value);
@@ -566,15 +734,10 @@
     document.getElementById('xe').textContent = xe || '—';
     document.getElementById('ins').textContent = ins || '—';
     document.getElementById('formula').textContent = f;
+    setDoseHint();
   }
 
   // ================= СПИСОК ПРОДУКТОВ =================
-  function allProducts() {
-    var custom = customProducts.map(function (p) {
-      return { name: p.name, carbs: p.carbs, cat: '⭐ Мои продукты' };
-    });
-    return STANDARD_PRODUCTS.concat(custom);
-  }
 
   function productRow(p) {
     var row = document.createElement('div');
@@ -583,11 +746,23 @@
     n.textContent = p.name;
     var c = document.createElement('span');
     c.className = 'carbs';
-    c.textContent = fmt(p.carbs) + ' г у/в';
+    c.textContent = fmt(p.carbs) + ' г у/в' + (p.gi !== undefined ? ' · GI ' + p.gi : '');
     row.appendChild(n); row.appendChild(c);
-    row.onclick = function () { selectProduct(p.name, p.carbs); };
+    row.onclick = function () { selectProduct(p.name, p.carbs, p.gi); };
     return row;
   }
+
+  function allProducts() {
+    var custom = customProducts.map(function (p) {
+      return { name: p.name, carbs: p.carbs, gi: p.gi, cat: '⭐ Мои продукты' };
+    });
+    return STANDARD_PRODUCTS.map(function (p) {
+      return { name: p.name, carbs: p.carbs, cat: p.cat,
+               gi: p.gi !== undefined ? p.gi : PRODUCT_GI[p.name] };
+    }).concat(custom);
+  }
+
+  var openCats = load('openCats', {}); // какие группы продуктов раскрыты
 
   function renderList() {
     var query = document.getElementById('search').value.trim().toLowerCase();
@@ -602,23 +777,32 @@
     CATEGORY_ORDER.forEach(function (cat) {
       var items = groups[cat];
       if (!items || !items.length) return;
+      // при поиске раскрываем все группы с совпадениями
+      var open = query ? true : !!openCats[cat];
       var header = document.createElement('div');
       header.className = 'pcat';
-      header.textContent = cat;
+      header.textContent = (open ? '▾ ' : '▸ ') + cat;
+      header.onclick = function () {
+        openCats[cat] = !openCats[cat];
+        save('openCats', openCats);
+        renderList();
+      };
       box.appendChild(header);
-      items.forEach(function (p) { box.appendChild(productRow(p)); });
+      if (open) {
+        items.forEach(function (p) { box.appendChild(productRow(p)); });
+      }
     });
     if (!box.children.length) {
       box.innerHTML = '<div class="pitem" style="cursor:default;color:#999">Ничего не найдено</div>';
     }
   }
 
-  function selectProduct(name, carbs) {
-    selected = { name: name, carbs: carbs };
+  function selectProduct(name, carbs, gi) {
+    selected = { name: name, carbs: carbs, gi: gi };
     document.getElementById('selectedCard').classList.remove('hidden');
     document.getElementById('selName').textContent = name;
     document.getElementById('selInfo').textContent =
-      'Углеводов: ' + fmt(carbs) + ' г на 100 г';
+      'Углеводов: ' + fmt(carbs) + ' г на 100 г' + (gi !== undefined ? ' · GI ' + gi : '');
     document.getElementById('selWeight').value = '';
     renderList();
   }
@@ -635,14 +819,21 @@
   function saveCustom() {
     var name = document.getElementById('customName').value.trim();
     var carbs = parseNum(document.getElementById('customCarbs').value);
+    var giRaw = document.getElementById('customGi').value.trim();
+    var gi = giRaw === '' ? undefined : parseNum(giRaw);
     if (!name || carbs === null) {
       alert('Укажите название и содержание углеводов');
       return;
     }
-    customProducts.push({ name: name, carbs: carbs });
+    if (gi !== undefined && (gi === null || gi > 100)) {
+      alert('Гликемический индекс — число от 0 до 100');
+      return;
+    }
+    customProducts.push({ name: name, carbs: carbs, gi: gi });
     save('customProducts', customProducts);
     document.getElementById('customName').value = '';
     document.getElementById('customCarbs').value = '';
+    document.getElementById('customGi').value = '';
     document.getElementById('customForm').classList.add('hidden');
     document.getElementById('search').value = '';
     renderList();
@@ -682,9 +873,26 @@
     document.getElementById('mealCarbs').textContent = fmt(total) + ' г';
     var perXe = parseNum(document.getElementById('perXe').value) || 12;
     var insPerXe = parseNum(document.getElementById('insPerXe').value) || 1;
-    document.getElementById('mealXE').textContent = has
+    var mealText = has
       ? 'Итого: ' + fmt(total / perXe) + ' ХЕ → ' + fmt(total / perXe * insPerXe) + ' ед'
       : 'Список пуст — выберите продукты выше';
+    // Средневзвешенный GI приёма (по углеводам каждого продукта)
+    if (has) {
+      var giSum = 0, giCarbs = 0;
+      meal.forEach(function (m) {
+        if (m.gi !== undefined && m.gi !== null) {
+          var c = m.carbs * m.weight / 100;
+          giSum += m.gi * c;
+          giCarbs += c;
+        }
+      });
+      if (giCarbs > 0) {
+        var mealGi = giSum / giCarbs;
+        var speed = mealGi >= 70 ? 'быстрые' : (mealGi >= 56 ? 'средние' : 'медленные');
+        mealText += ' · GI приёма ≈ ' + Math.round(mealGi) + ' (' + speed + ')';
+      }
+    }
+    document.getElementById('mealXE').textContent = mealText;
     document.getElementById('transferBtn').disabled = !has;
     document.getElementById('clearBtn').classList.toggle('hidden', !has);
   }
@@ -695,7 +903,7 @@
       alert('Укажите вес порции');
       return;
     }
-    meal.push({ name: selected.name, carbs: selected.carbs, weight: weight });
+    meal.push({ name: selected.name, carbs: selected.carbs, gi: selected.gi, weight: weight });
     save('meal', meal);
     selected = null;
     document.getElementById('selectedCard').classList.add('hidden');
@@ -711,8 +919,12 @@
 
   function transferToCalc() {
     var total = mealTotalCarbs();
-    document.getElementById('carbs').value = fmt(total);
-    document.getElementById('eatenWeight').value = '100';
+    var totalWeight = meal.reduce(function (sum, m) { return sum + m.weight; }, 0);
+    // углеводы в среднем на 100 г смеси, вес — реальный вес приёма пищи
+    var carbs100 = totalWeight > 0 ? total / totalWeight * 100 : total;
+    document.getElementById('carbs').value = fmt(carbs100);
+    document.getElementById('eatenWeight').value = fmt(totalWeight);
+    contextGi = mealWeightedGi();
     switchTab('calc');
     recalc();
   }
@@ -845,7 +1057,13 @@
   // ================= ИНИЦИАЛИЗАЦИЯ =================
   document.getElementById('search').addEventListener('input', renderList);
   document.getElementById('selWeight').addEventListener('input', function () {});
-  ['carbs', 'eatenWeight', 'perXe', 'insPerXe'].forEach(function (id) {
+  ['carbs', 'eatenWeight'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', function () {
+      contextGi = null; // ручной ввод — GI неизвестен, подсказку скрываем
+      recalc();
+    });
+  });
+  ['perXe', 'insPerXe'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', recalc);
   });
   // Восстанавливаем сохранённые настройки при открытии
