@@ -201,6 +201,10 @@
   .carbs-row { display: flex; gap: 10px; }
   .carbs-row .field { flex: 1; min-width: 0; }
   .carbs-row input { padding: 10px 12px; font-size: 16px; }
+  .set-row { gap: 8px; }
+  .set-row .field { display: flex; flex-direction: column; }
+  .set-row input { margin-top: auto; }
+  .set-row label { font-size: 10.5px; line-height: 1.25; }
   .bg-card { position: relative; overflow: hidden; padding-top: 10px; padding-bottom: 6px; min-height: 170px; }
   .bg-card > * { position: relative; z-index: 1; }
   .bg-card .card-title { margin-bottom: 2px; }
@@ -220,6 +224,10 @@
     z-index: 0; pointer-events: none;
   }
   .bg-target { stroke: #c9d3c6; stroke-width: 1; stroke-dasharray: 4 4; stroke-opacity: .7; }
+  .bg-forecast { stroke: #E53935; stroke-width: 1.6; stroke-dasharray: 5 4; fill: none; stroke-opacity: .85; }
+  .bg-fc-peak { fill: #C62828; }
+  .bg-fc-peak-line { stroke: #C62828; stroke-width: 1; stroke-dasharray: 2 3; stroke-opacity: .55; }
+  .bg-fc-peak-txt { fill: #C62828; font-size: 10px; font-weight: 700; }
   .bg-axis { font-size: 9px; fill: #96a094; }
   #bgLine { stroke: #2E7D32; stroke-opacity: .5; }
   #bgLine.high { stroke: #C62828; }
@@ -281,14 +289,18 @@
 
     <div class="card white">
       <div class="card-title">⚙ Настройки</div>
-      <div class="carbs-row">
+      <div class="carbs-row set-row">
         <div class="field">
-          <label>Грамм углеводов в 1 ХЕ</label>
+          <label>Углеводов в 1 ХЕ, г</label>
           <input id="perXe" type="text" inputmode="decimal" value="12">
         </div>
         <div class="field">
-          <label>Единиц инсулина на 1 ХЕ</label>
+          <label>Инсулина на 1 ХЕ, ед</label>
           <input id="insPerXe" type="text" inputmode="decimal" value="1">
+        </div>
+        <div class="field">
+          <label>Чувствительность, ммоль/л на 1 ед</label>
+          <input id="isf" type="text" inputmode="decimal" value="3">
         </div>
       </div>
       <div class="note">Подберите коэффициенты вместе с врачом.
@@ -714,10 +726,12 @@
     var weight = parseNum(document.getElementById('eatenWeight').value);
     var perXe = parseNum(document.getElementById('perXe').value) || 12;
     var insPerXe = parseNum(document.getElementById('insPerXe').value) || 1;
+    var isf = parseNum(document.getElementById('isf').value) || 3;
     // Сохраняем настройки в память браузера
     try {
       localStorage.setItem('perXe', document.getElementById('perXe').value);
       localStorage.setItem('insPerXe', document.getElementById('insPerXe').value);
+      localStorage.setItem('isf', document.getElementById('isf').value);
     } catch (e) { /* приватный режим — просто не сохраняем */ }
     var carbs = (carbs100 !== null && weight !== null) ? carbs100 * weight / 100 : null;
     var xe = '', ins = '', f;
@@ -734,7 +748,14 @@
     document.getElementById('xe').textContent = xe || '—';
     document.getElementById('ins').textContent = ins || '—';
     document.getElementById('formula').textContent = f;
+    // вход прогноза: съеденные углеводы, GI и рассчитанная доза
+    if (carbs !== null && b * insPerXe > 0) {
+      forecastData = { time: Date.now(), carbs: carbs, gi: contextGi, dose: b * insPerXe };
+    } else {
+      forecastData = null;
+    }
     setDoseHint();
+    if (lastBgData) renderBgChart(lastBgData);
   }
 
   // ================= СПИСОК ПРОДУКТОВ =================
@@ -946,9 +967,11 @@
   };
 
   var BG_HIGH = 10, BG_LOW = 4, STALE_MINS = 15;
-  var CHART_HOURS = 3, MGDL_MIN = 2 * 18, MGDL_MAX = 16 * 18;
+  var CHART_HOURS = 3;
+  var FORECAST_HOURS = 4; // горизонт прогноза сахара, часов
 
   var lastBgData = null;
+  var forecastData = null; // { time, carbs, gi, dose } — вход прогноза из последнего расчёта
   var SVGNS = 'http://www.w3.org/2000/svg';
 
   function bgChartEl(tag, attrs) {
@@ -960,6 +983,35 @@
   function fmtClock(d) {
     var m = d.getMinutes();
     return d.getHours() + ':' + (m < 10 ? '0' + m : m);
+  }
+
+  // ================= ПРОГНОЗ САХАРА =================
+  // Ориентировочная кривая: старт — текущий сахар сенсора, эффект еды и инсулина
+  // равен (доза × ISF). Кривая усвоения углеводов зависит от GI (длительность D),
+  // кривая действия инсулина — быстрый аналог (пик ~100 мин, окончание ~4,5 ч).
+  // Не учитывает активный инсулин и еду до прогноза — только ориентир.
+  function buildForecast() {
+    if (!lastBgData || !lastBgData.length || !forecastData || !(forecastData.dose > 0)) return null;
+    var startMmol = lastBgData[0].sgv / MGDL_PER_MMOL;
+    var isf = parseNum(document.getElementById('isf').value) || 3;
+    var total = forecastData.dose * isf; // суммарный размах, ммоль/л
+    if (!(total > 0)) return null;
+    // длительность усвоения углеводов по GI
+    var gi = forecastData.gi;
+    var D = (gi === undefined || gi === null) ? 165 : (gi >= 70 ? 105 : (gi >= 56 ? 165 : 210));
+    var tauC = D / 3, tauI = 50; // минуты
+    function absorbed(t) { return 1 - (1 + t / tauC) * Math.exp(-t / tauC); }
+    function insulin(t) { // быстрый аналог: задержка всасывания, пик ~100 мин
+      var u = t / tauI;
+      return 1 - (1 + u + u * u / 2) * Math.exp(-u);
+    }
+    var pts = [];
+    for (var m = 0; m <= FORECAST_HOURS * 60; m += 10) {
+      var bg = startMmol + total * (absorbed(m) - insulin(m));
+      pts.push({ t: forecastData.time + m * 60000,
+                 mmol: Math.min(Math.max(bg, 1), 35) });
+    }
+    return pts;
   }
 
   function renderBgChart(data) {
@@ -980,27 +1032,48 @@
     var H = Math.max(40, Math.round(rect.height));
     svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     var padL = 20, padR = 6, padT = 3, padB = 12;
-    var t0 = pts[0].date, t1 = Date.now();
+    var fc = buildForecast(); // прогноз: есть → ось тянется в будущее
+    var t1 = Date.now() + (fc ? FORECAST_HOURS * 3600 * 1000 : 0);
+    var t0 = pts[0].date;
     var span = Math.max(t1 - t0, 60000);
     function X(t) { return padL + (t - t0) / span * (W - padL - padR); }
-    function Y(mmol) { return H - padB - (mmol - 2) / 14 * (H - padT - padB); }
-    // шкала сахара: целевые уровни 4 и 10
+    // динамическая шкала: окно по вертикали центрировано на текущем сахаре
+    // и достаточно велико, чтобы вместить историю, прогноз и целевые уровни 4 и 10
+    var vals = pts.map(function (e) { return e.sgv / MGDL_PER_MMOL; });
+    if (fc) fc.forEach(function (p) { vals.push(p.mmol); });
+    var dMin = Math.min.apply(null, vals.concat([4]));
+    var dMax = Math.max.apply(null, vals.concat([10]));
+    var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
+    var half = Math.max((dMax - dMin) / 2 + 2, 7); // минимум ±7 ммоль/л
+    var yLo = Math.max(0, mmolLast - half);
+    var yHi = mmolLast + half;
+    function Y(mmol) { return H - padB - (mmol - yLo) / (yHi - yLo) * (H - padT - padB); }
+    // шкала сахара: целевые уровни 4 и 10 (если попадают в окно)
     [4, 10].forEach(function (m) {
+      if (m < yLo || m > yHi) return;
       svg.appendChild(bgChartEl('line',
         { x1: padL, y1: Y(m), x2: W - padR, y2: Y(m), 'class': 'bg-target' }));
       var lbl = bgChartEl('text', { x: 2, y: Y(m) + 3, 'class': 'bg-axis' });
       lbl.textContent = m;
       svg.appendChild(lbl);
     });
-    // шкала времени: начало, середина, «сейчас»
-    [0, 0.5, 1].forEach(function (f, i) {
-      var lbl = bgChartEl('text',
-        { x: X(t0 + f * span), y: H - 2, 'class': 'bg-axis',
-          'text-anchor': i === 0 ? 'start' : (i === 2 ? 'end' : 'middle') });
-      lbl.textContent = i === 2 ? 'сейчас' : fmtClock(new Date(t0 + f * span));
-      svg.appendChild(lbl);
-    });
-    var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
+    // шкала времени: начало, «сейчас», конец (при прогнозе — будущее время)
+    if (fc) {
+      [[t0, 'start'], [Date.now(), 'middle'], [t1, 'end']].forEach(function (p, i) {
+        var lbl = bgChartEl('text',
+          { x: X(p[0]), y: H - 2, 'class': 'bg-axis', 'text-anchor': p[1] });
+        lbl.textContent = i === 1 ? 'сейчас' : fmtClock(new Date(p[0]));
+        svg.appendChild(lbl);
+      });
+    } else {
+      [0, 0.5, 1].forEach(function (f, i) {
+        var lbl = bgChartEl('text',
+          { x: X(t0 + f * span), y: H - 2, 'class': 'bg-axis',
+            'text-anchor': i === 0 ? 'start' : (i === 2 ? 'end' : 'middle') });
+        lbl.textContent = i === 2 ? 'сейчас' : fmtClock(new Date(t0 + f * span));
+        svg.appendChild(lbl);
+      });
+    }
     var str = pts.map(function (e) {
       var mmol = Math.min(Math.max(e.sgv / MGDL_PER_MMOL, 2), 16);
       return X(e.date).toFixed(1) + ',' + Y(mmol).toFixed(1);
@@ -1010,6 +1083,32 @@
     if (mmolLast > BG_HIGH) line.setAttribute('class', 'high');
     else if (mmolLast < BG_LOW) line.setAttribute('class', 'low');
     svg.appendChild(line);
+    // прогноз: пунктир от текущего значения
+    if (fc) {
+      var fstr = fc.map(function (p) {
+        return X(p.t).toFixed(1) + ',' + Y(p.mmol).toFixed(1);
+      }).join(' ');
+      svg.appendChild(bgChartEl('polyline',
+        { points: fstr, 'class': 'bg-forecast', 'stroke-width': 1.6 }));
+      // пик прогноза: цифра у вершины, пунктир вниз и время на шкале
+      var pk = fc.reduce(function (a, b) { return b.mmol > a.mmol ? b : a; }, fc[0]);
+      if (pk.mmol > fc[0].mmol + 0.3) { // показываем только заметный подъём
+        var px = X(pk.t), py = Y(pk.mmol);
+        svg.appendChild(bgChartEl('line',
+          { x1: px, y1: py, x2: px, y2: H - padB, 'class': 'bg-fc-peak-line' }));
+        svg.appendChild(bgChartEl('circle',
+          { cx: px, cy: py, r: 2.5, 'class': 'bg-fc-peak' }));
+        var vt = bgChartEl('text',
+          { x: px, y: py < 14 ? py + 13 : py - 4, 'class': 'bg-fc-peak-txt',
+            'text-anchor': 'middle' });
+        vt.textContent = fmt(pk.mmol);
+        svg.appendChild(vt);
+        var tt = bgChartEl('text',
+          { x: px, y: H - 2, 'class': 'bg-axis', 'text-anchor': 'middle' });
+        tt.textContent = fmtClock(new Date(pk.t));
+        svg.appendChild(tt);
+      }
+    }
     svg.classList.remove('hidden');
   }
 
@@ -1063,15 +1162,17 @@
       recalc();
     });
   });
-  ['perXe', 'insPerXe'].forEach(function (id) {
+  ['perXe', 'insPerXe', 'isf'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', recalc);
   });
   // Восстанавливаем сохранённые настройки при открытии
   try {
     var savedXe = localStorage.getItem('perXe');
     var savedIns = localStorage.getItem('insPerXe');
+    var savedIsf = localStorage.getItem('isf');
     if (savedXe !== null) document.getElementById('perXe').value = savedXe;
     if (savedIns !== null) document.getElementById('insPerXe').value = savedIns;
+    if (savedIsf !== null) document.getElementById('isf').value = savedIsf;
   } catch (e) { /* нет доступа к localStorage */ }
   renderList();
   renderMeal();
