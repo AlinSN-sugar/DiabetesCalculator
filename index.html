@@ -91,6 +91,8 @@
   .result .value { font-size: 24px; font-weight: 700; color: #143a17; margin-top: 1px; }
   .result.ins .value { color: #7a1f12; }
   .result.corr .value { color: #7a1f12; }
+  .result.empty { background: #ECEEEC; }
+  .result.empty .value { color: #9aa598; }
   .result .unit { font-size: 12px; color: #63755f; }
   .note { font-size: 11.5px; color: #7c887d; margin-top: 10px; line-height: 1.4; }
   .formula {
@@ -102,6 +104,8 @@
     background: #f1f4ec;
     border-radius: 10px;
   }
+  .meal-dup { font-size: 12px; color: #3d4a3e; line-height: 1.6; }
+  .meal-dup .m-total { font-weight: 700; margin-top: 3px; }
 
   /* ---- продукты ---- */
   .search { margin-bottom: 10px; }
@@ -258,6 +262,7 @@
   <div class="tabs">
     <button class="tab active" id="tabCalc" onclick="switchTab('calc')">🧮 Калькулятор</button>
     <button class="tab" id="tabFood" onclick="switchTab('food')">🍽 Продукты</button>
+    <button class="tab" id="tabSettings" onclick="switchTab('settings')">⚙</button>
   </div>
 
   <!-- ================= ВКЛАДКА КАЛЬКУЛЯТОР ================= -->
@@ -286,6 +291,11 @@
       </div>
     </div>
 
+    <div class="card white">
+      <div class="card-title">🍽 Текущий приём пищи</div>
+      <div class="meal-dup" id="mealDup">—</div>
+    </div>
+
     <div class="results">
       <div class="result xe">
         <div class="name">Хлебные единицы</div>
@@ -306,8 +316,13 @@
 
     <div class="gi-hint hidden" id="doseHint"></div>
 
+    <div class="formula" id="formula">Введите углеводы, чтобы увидеть расчёт</div>
+  </div>
+
+  <!-- ================= ВКЛАДКА НАСТРОЙКИ ================= -->
+  <div class="view" id="settingsView">
     <div class="card white">
-      <div class="card-title">⚙ Настройки (указать один раз)</div>
+      <div class="card-title">⚙ Настройки Индивидуальные</div>
       <div class="set-grid">
         <div class="set-col">
           <div class="field">
@@ -330,11 +345,14 @@
           </div>
         </div>
       </div>
+      <div style="height:10px"></div>
+      <div class="field">
+        <label>Настройки помпы</label>
+        <input id="pump" type="text" placeholder="например: Accu-Chek, база 0,8 ед/ч">
+      </div>
       <div class="note">Подберите коэффициенты вместе с врачом.
         Настройки сохраняются автоматически (в приложении).</div>
     </div>
-
-    <div class="formula" id="formula">Введите углеводы, чтобы увидеть расчёт</div>
   </div>
 
   <!-- ================= ВКЛАДКА ПРОДУКТЫ ================= -->
@@ -709,10 +727,10 @@
 
   // ================= ВКЛАДКИ =================
   function switchTab(name) {
-    document.getElementById('calcView').classList.toggle('active', name === 'calc');
-    document.getElementById('foodView').classList.toggle('active', name === 'food');
-    document.getElementById('tabCalc').classList.toggle('active', name === 'calc');
-    document.getElementById('tabFood').classList.toggle('active', name === 'food');
+    ['calc', 'food', 'settings'].forEach(function (n) {
+      document.getElementById(n + 'View').classList.toggle('active', name === n);
+      document.getElementById('tab' + n.charAt(0).toUpperCase() + n.slice(1)).classList.toggle('active', name === n);
+    });
   }
 
   // ================= КАЛЬКУЛЯТОР =================
@@ -763,6 +781,13 @@
     }
     var corr = (bgMmol - target) / isf;
     el.textContent = corr > 0 ? fmt(corr) : '0';
+    markTile('corr');
+  }
+
+  // серый фон плитки результата, если значения нет или оно нулевое
+  function markTile(id) {
+    var v = document.getElementById(id).textContent;
+    document.getElementById(id).parentNode.classList.toggle('empty', v === '—' || v === '0');
   }
 
   function recalc() {
@@ -779,6 +804,7 @@
       localStorage.setItem('insPerXe', document.getElementById('insPerXe').value);
       localStorage.setItem('isf', document.getElementById('isf').value);
       localStorage.setItem('target', document.getElementById('target').value);
+      localStorage.setItem('pump', document.getElementById('pump').value);
     } catch (e) { /* приватный режим — просто не сохраняем */ }
     var carbs = (carbs100 !== null && weight !== null) ? carbs100 * weight / 100 : null;
     var xe = '', ins = '', f;
@@ -795,6 +821,8 @@
     document.getElementById('xe').textContent = xe || '—';
     document.getElementById('ins').textContent = ins || '—';
     document.getElementById('formula').textContent = f;
+    markTile('xe');
+    markTile('ins');
     // вход прогноза: съеденные углеводы, GI и рассчитанная доза
     if (carbs !== null && b * insPerXe > 0) {
       forecastData = { time: Date.now(), carbs: carbs, gi: contextGi, dose: b * insPerXe };
@@ -998,6 +1026,15 @@
     var gi = mealWeightedGi();
     contextGi = gi;
     document.getElementById('giInput').value = gi !== null ? String(Math.round(gi)) : '';
+    // дублируем состав приёма пищи в калькуляторе
+    var md = document.getElementById('mealDup');
+    if (meal.length) {
+      md.innerHTML = meal.map(function (m) {
+        return m.name + ', ' + fmt(m.weight) + ' г — ' + fmt(m.carbs * m.weight / 100) + ' г у/в';
+      }).join('<br>') + '<div class="m-total">Итого: ' + fmt(total) + ' г у/в</div>';
+    } else {
+      md.textContent = '—';
+    }
     switchTab('calc');
     recalc();
   }
@@ -1225,7 +1262,7 @@
   ['carbs', 'eatenWeight'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', recalc);
   });
-  ['perXe', 'insPerXe', 'isf', 'target'].forEach(function (id) {
+  ['perXe', 'insPerXe', 'isf', 'target', 'pump'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', recalc);
   });
   // Восстанавливаем сохранённые настройки при открытии
@@ -1234,10 +1271,12 @@
     var savedIns = localStorage.getItem('insPerXe');
     var savedIsf = localStorage.getItem('isf');
     var savedTarget = localStorage.getItem('target');
+    var savedPump = localStorage.getItem('pump');
     if (savedXe !== null) document.getElementById('perXe').value = savedXe;
     if (savedIns !== null) document.getElementById('insPerXe').value = savedIns;
     if (savedIsf !== null) document.getElementById('isf').value = savedIsf;
     if (savedTarget !== null) document.getElementById('target').value = savedTarget;
+    if (savedPump !== null) document.getElementById('pump').value = savedPump;
   } catch (e) { /* нет доступа к localStorage */ }
   renderList();
   renderMeal();
