@@ -333,15 +333,23 @@
             <label>Цель сахара, ммоль/л</label>
             <input id="target" type="text" inputmode="decimal" value="6">
           </div>
-        </div>
-        <div class="set-col">
-          <div class="field">
-            <label>Инсулина на 1 ХЕ, ед</label>
-            <input id="insPerXe" type="text" inputmode="decimal" value="1">
-          </div>
           <div class="field">
             <label>Чувств., ммоль/л на 1 ед</label>
             <input id="isf" type="text" inputmode="decimal" value="3">
+          </div>
+        </div>
+        <div class="set-col">
+          <div class="field">
+            <label>Инсулина на 1 ХЕ, 07:01–10:00</label>
+            <input id="insPerXeMorning" type="text" inputmode="decimal" value="1">
+          </div>
+          <div class="field">
+            <label>Инсулина на 1 ХЕ, 10:01–17:00</label>
+            <input id="insPerXeDay" type="text" inputmode="decimal" value="0.7">
+          </div>
+          <div class="field">
+            <label>Инсулина на 1 ХЕ, 17:01–07:00</label>
+            <input id="insPerXeEvening" type="text" inputmode="decimal" value="0.6">
           </div>
         </div>
       </div>
@@ -824,6 +832,19 @@
     markTile('corr');
   }
 
+  // коэффициент «Инсулина на 1 ХЕ» по текущему времени
+  function insPerXeNow() {
+    var now = new Date();
+    var m = now.getHours() * 60 + now.getMinutes(); // минуты с полуночи
+    if (m >= 7 * 60 + 1 && m <= 10 * 60) {           // 07:01–10:00
+      return parseNum(document.getElementById('insPerXeMorning').value) || 1;
+    }
+    if (m >= 10 * 60 + 1 && m <= 17 * 60) {          // 10:01–17:00
+      return parseNum(document.getElementById('insPerXeDay').value) || 0.7;
+    }
+    return parseNum(document.getElementById('insPerXeEvening').value) || 0.6; // 17:01–07:00
+  }
+
   // серый фон плитки результата, если значения нет или оно нулевое
   function markTile(id) {
     var v = document.getElementById(id).textContent;
@@ -836,7 +857,7 @@
     var carbs100 = parseNum(document.getElementById('carbs').value);
     var weight = parseNum(document.getElementById('eatenWeight').value);
     var perXe = parseNum(document.getElementById('perXe').value) || 12;
-    var insPerXe = parseNum(document.getElementById('insPerXe').value) || 1;
+    var insPerXe = insPerXeNow(); // коэффициент по текущему времени
     var isf = parseNum(document.getElementById('isf').value) || 3;
     // Сохраняем настройки в память браузера
     try {
@@ -844,6 +865,9 @@
       localStorage.setItem('insPerXe', document.getElementById('insPerXe').value);
       localStorage.setItem('isf', document.getElementById('isf').value);
       localStorage.setItem('target', document.getElementById('target').value);
+      localStorage.setItem('insPerXeMorning', document.getElementById('insPerXeMorning').value);
+      localStorage.setItem('insPerXeDay', document.getElementById('insPerXeDay').value);
+      localStorage.setItem('insPerXeEvening', document.getElementById('insPerXeEvening').value);
     } catch (e) { /* приватный режим — просто не сохраняем */ }
     var carbs = (carbs100 !== null && weight !== null) ? carbs100 * weight / 100 : null;
     var xe = '', ins = '', f;
@@ -1043,7 +1067,7 @@
     document.getElementById('mealTotal').style.display = has ? 'flex' : 'none';
     document.getElementById('mealCarbs').textContent = fmt(total) + ' г';
     var perXe = parseNum(document.getElementById('perXe').value) || 12;
-    var insPerXe = parseNum(document.getElementById('insPerXe').value) || 1;
+    var insPerXe = insPerXeNow();
     var mealText = has
       ? 'Итого: ' + fmt(total / perXe) + ' ХЕ → ' + fmt(total / perXe * insPerXe) + ' ед'
       : 'Список пуст — выберите продукты выше';
@@ -1334,7 +1358,7 @@
   ['carbs', 'eatenWeight'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', recalc);
   });
-  ['perXe', 'insPerXe', 'isf', 'target'].forEach(function (id) {
+  ['perXe', 'isf', 'target', 'insPerXeMorning', 'insPerXeDay', 'insPerXeEvening'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', recalc);
   });
   // Восстанавливаем сохранённые настройки при открытии
@@ -1343,10 +1367,15 @@
     var savedIns = localStorage.getItem('insPerXe');
     var savedIsf = localStorage.getItem('isf');
     var savedTarget = localStorage.getItem('target');
+    var savedIcMorning = localStorage.getItem('insPerXeMorning');
+    var savedIcDay = localStorage.getItem('insPerXeDay');
+    var savedIcEvening = localStorage.getItem('insPerXeEvening');
     if (savedXe !== null) document.getElementById('perXe').value = savedXe;
-    if (savedIns !== null) document.getElementById('insPerXe').value = savedIns;
     if (savedIsf !== null) document.getElementById('isf').value = savedIsf;
     if (savedTarget !== null) document.getElementById('target').value = savedTarget;
+    if (savedIcMorning !== null) document.getElementById('insPerXeMorning').value = savedIcMorning;
+    if (savedIcDay !== null) document.getElementById('insPerXeDay').value = savedIcDay;
+    if (savedIcEvening !== null) document.getElementById('insPerXeEvening').value = savedIcEvening;
     // настройки помпы
     PUMP_FIELDS.concat(['pumpSet']).forEach(function (k) {
       var v = localStorage.getItem(k);
