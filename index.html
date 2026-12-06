@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#C62828">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -122,6 +122,16 @@
   }
   .meal-dup { font-size: 12px; color: #3d4a3e; line-height: 1.6; }
   .meal-dup .m-total { font-weight: 700; margin-top: 3px; }
+  .meal-clear {
+    margin-left: auto;
+    background: none;
+    border: none;
+    font-size: 14px;
+    cursor: pointer;
+    padding: 2px 4px;
+    opacity: .55;
+  }
+  .meal-clear:active { opacity: 1; }
 
   /* ---- продукты ---- */
   .search { margin-bottom: 10px; }
@@ -300,7 +310,7 @@
     </div>
 
     <div class="card green">
-      <div class="card-title">🥖 Углеводы в 100 г продукта</div>
+      <div class="card-title"><span>🥖 Углеводы в 100 г продукта</span><button class="meal-clear hidden" id="carbsClearBtn" onclick="clearCarbs()" title="Очистить поля">🗑</button></div>
       <div class="carbs-row carbs3">
         <div class="field">
           <label>Углеводов в 100 г, г</label>
@@ -318,7 +328,7 @@
     </div>
 
     <div class="card white">
-      <div class="card-title">🍽 Текущий приём пищи</div>
+      <div class="card-title"><span>🍽 Текущий приём пищи</span><button class="meal-clear hidden" id="mealClearBtn" onclick="clearMeal()" title="Очистить приём пищи">🗑</button></div>
       <div class="meal-dup" id="mealDup">—</div>
     </div>
 
@@ -810,6 +820,27 @@
     var v = parseFloat(String(s).trim().replace(',', '.'));
     return (isNaN(v) || v < 0) ? null : v;
   }
+  // безопасный доступ к полям: отсутствие элемента не рвёт цепочки сохранения
+  function setVal(id, v) {
+    var el = document.getElementById(id);
+    if (el) el.value = v;
+  }
+  function getVal(id) {
+    var el = document.getElementById(id);
+    return el ? el.value : '';
+  }
+  // ключи настроек, сохраняемых как строки
+  var SETTINGS_KEYS = ['perXe', 'isf', 'target',
+                       'insPerXeMorning', 'insPerXeDay', 'insPerXeEvening'];
+  function saveSettings() {
+    try {
+      SETTINGS_KEYS.forEach(function (k) {
+        localStorage.setItem(k, getVal(k));
+      });
+    } catch (e) { /* приватный режим — просто не сохраняем */ }
+  }
+  // запасное значение чувствительности, если поле пустое
+  var ISF_DEFAULT = 3;
   function fmt(v) {
     var r = Math.round(v * 10) / 10;
     return String(r).replace('.', ',');
@@ -868,7 +899,7 @@
   function updateCorr(bgMmol) {
     var el = document.getElementById('corr');
     var target = parseNum(document.getElementById('target').value);
-    var isf = parseNum(document.getElementById('isf').value) || 3;
+    var isf = parseNum(document.getElementById('isf').value) || ISF_DEFAULT;
     if (bgMmol === null || bgMmol === undefined || target === null || !(isf > 0)) {
       el.textContent = '—';
       markTile('corr');
@@ -898,6 +929,17 @@
     document.getElementById(id).parentNode.classList.toggle('empty', v === '—' || v === '0');
   }
 
+  // очистка полей «Углеводы в 100 г продукта»
+  var calcFromMeal = false; // поля заполнены переносом из «Текущего приёма пищи»
+
+  function clearCarbs() {
+    calcFromMeal = false;
+    setVal('carbs', '');
+    setVal('eatenWeight', '');
+    setVal('giInput', '');
+    recalc();
+  }
+
   function recalc() {
     // GI из поля ввода (если указан) — используется в подсказке и прогнозе
     contextGi = parseNum(document.getElementById('giInput').value);
@@ -905,16 +947,8 @@
     var weight = parseNum(document.getElementById('eatenWeight').value);
     var perXe = parseNum(document.getElementById('perXe').value) || 12;
     var insPerXe = insPerXeNow(); // коэффициент по текущему времени
-    var isf = parseNum(document.getElementById('isf').value) || 3;
-    // Сохраняем настройки в память браузера
-    try {
-      localStorage.setItem('perXe', document.getElementById('perXe').value);
-      localStorage.setItem('isf', document.getElementById('isf').value);
-      localStorage.setItem('target', document.getElementById('target').value);
-      localStorage.setItem('insPerXeMorning', document.getElementById('insPerXeMorning').value);
-      localStorage.setItem('insPerXeDay', document.getElementById('insPerXeDay').value);
-      localStorage.setItem('insPerXeEvening', document.getElementById('insPerXeEvening').value);
-    } catch (e) { /* приватный режим — просто не сохраняем */ }
+    var isf = parseNum(document.getElementById('isf').value) || ISF_DEFAULT;
+    saveSettings();
     var carbs = (carbs100 !== null && weight !== null) ? carbs100 * weight / 100 : null;
     var xe = '', ins = '', f;
     if (carbs !== null && perXe > 0) {
@@ -939,10 +973,27 @@
       forecastData = null;
     }
     setDoseHint();
+    // корзина — только для ручного ввода: при заполненном «Текущем приёме пищи»
+    // поля заполнены переносом и очищаются через него
+    var hasAny = ['carbs', 'eatenWeight', 'giInput'].some(function (id) {
+      return getVal(id) !== '';
+    });
+    document.getElementById('carbsClearBtn').classList.toggle('hidden',
+      !hasAny || meal.length > 0);
     if (lastBgData && lastBgData.length) {
       updateCorr(lastBgData[0].sgv / MGDL_PER_MMOL);
     }
-    if (lastBgData) renderBgChart(lastBgData);
+    scheduleChart(); // график перестраивается с дебаунсом при вводе
+  }
+
+  // дебаунс перерисовки графика при активном вводе
+  var chartTimer = null;
+  function scheduleChart() {
+    if (chartTimer) clearTimeout(chartTimer);
+    chartTimer = setTimeout(function () {
+      chartTimer = null;
+      if (lastBgData) renderBgChart(lastBgData);
+    }, 150);
   }
 
   // ================= НАСТРОЙКИ ПОМПЫ =================
@@ -952,7 +1003,7 @@
   function savePumpSettings() {
     try {
       PUMP_FIELDS.forEach(function (k) {
-        localStorage.setItem(k, document.getElementById(k).value);
+        localStorage.setItem(k, getVal(k));
       });
       localStorage.setItem('pumpSet', document.getElementById('pumpSet').value);
       localStorage.setItem('pumpNeedle', document.getElementById('pumpNeedle').value);
@@ -1138,6 +1189,27 @@
     }, 0);
   }
 
+  // карточка «Текущий приём пищи» на вкладке Дневник — зеркало списка продуктов
+  function updateMealDup() {
+    var md = document.getElementById('mealDup');
+    document.getElementById('mealClearBtn').classList.toggle('hidden', !meal.length);
+    md.textContent = '';
+    if (meal.length) {
+      var total = mealTotalCarbs();
+      meal.forEach(function (m, i) {
+        if (i) md.appendChild(document.createElement('br'));
+        md.appendChild(document.createTextNode(
+          m.name + ', ' + fmt(m.weight) + ' г — ' + fmt(m.carbs * m.weight / 100) + ' г у/в'));
+      });
+      var tot = document.createElement('div');
+      tot.className = 'm-total';
+      tot.textContent = 'Итого: ' + fmt(total) + ' г у/в';
+      md.appendChild(tot);
+    } else {
+      md.textContent = '—';
+    }
+  }
+
   function renderMeal() {
     var box = document.getElementById('mealList');
     box.innerHTML = '';
@@ -1170,16 +1242,8 @@
       : 'Список пуст — выберите продукты выше';
     // Средневзвешенный GI приёма (по углеводам каждого продукта)
     if (has) {
-      var giSum = 0, giCarbs = 0;
-      meal.forEach(function (m) {
-        if (m.gi !== undefined && m.gi !== null) {
-          var c = m.carbs * m.weight / 100;
-          giSum += m.gi * c;
-          giCarbs += c;
-        }
-      });
-      if (giCarbs > 0) {
-        var mealGi = giSum / giCarbs;
+      var mealGi = mealWeightedGi();
+      if (mealGi !== null) {
         var speed = mealGi >= 70 ? 'быстрые' : (mealGi >= 56 ? 'средние' : 'медленные');
         mealText += ' · GI приёма ≈ ' + Math.round(mealGi) + ' (' + speed + ')';
       }
@@ -1187,6 +1251,7 @@
     document.getElementById('mealXE').textContent = mealText;
     document.getElementById('transferBtn').disabled = !has;
     document.getElementById('clearBtn').classList.toggle('hidden', !has);
+    updateMealDup();
   }
 
   function addToMeal() {
@@ -1206,7 +1271,16 @@
   function clearMeal() {
     meal = [];
     save('meal', meal);
+    // если поля калькулятора были заполнены переносом — очищаем их вместе с приёмом
+    if (calcFromMeal) {
+      calcFromMeal = false;
+      setVal('carbs', '');
+      setVal('eatenWeight', '');
+      setVal('giInput', '');
+      contextGi = null;
+    }
     renderMeal();
+    recalc(); // обновить плитки и видимость корзины полей калькулятора
   }
 
   function transferToCalc() {
@@ -1219,15 +1293,8 @@
     var gi = mealWeightedGi();
     contextGi = gi;
     document.getElementById('giInput').value = gi !== null ? String(Math.round(gi)) : '';
-    // дублируем состав приёма пищи в калькуляторе
-    var md = document.getElementById('mealDup');
-    if (meal.length) {
-      md.innerHTML = meal.map(function (m) {
-        return m.name + ', ' + fmt(m.weight) + ' г — ' + fmt(m.carbs * m.weight / 100) + ' г у/в';
-      }).join('<br>') + '<div class="m-total">Итого: ' + fmt(total) + ' г у/в</div>';
-    } else {
-      md.textContent = '—';
-    }
+    calcFromMeal = true; // поля заполнены переносом из приёма пищи
+    updateMealDup();
     switchTab('calc');
     recalc();
   }
@@ -1275,7 +1342,7 @@
   function buildForecast() {
     if (!lastBgData || !lastBgData.length || !forecastData || !(forecastData.dose > 0)) return null;
     var startMmol = lastBgData[0].sgv / MGDL_PER_MMOL;
-    var isf = parseNum(document.getElementById('isf').value) || 3;
+    var isf = parseNum(document.getElementById('isf').value) || ISF_DEFAULT;
     var total = forecastData.dose * isf; // суммарный размах, ммоль/л
     if (!(total > 0)) return null;
     // длительность усвоения углеводов по GI
@@ -1283,10 +1350,13 @@
     var D = (gi === undefined || gi === null) ? 165 : (gi >= 70 ? 105 : (gi >= 56 ? 165 : 210));
     var tauC = D / 3, tauI = 50; // минуты
     function absorbed(t) { return 1 - (1 + t / tauC) * Math.exp(-t / tauC); }
-    function insulin(t) { // быстрый аналог: задержка всасывания, пик ~100 мин
+    function insulinRaw(t) { // быстрый аналог: задержка всасывания, пик ~100 мин
       var u = t / tauI;
       return 1 - (1 + u + u * u / 2) * Math.exp(-u);
     }
+    // нормировка: к концу DIA (4,5 ч) инсулин полностью отработал
+    var gDia = insulinRaw(270);
+    function insulin(t) { return insulinRaw(t) / gDia; }
     var pts = [];
     for (var m = 0; m <= FORECAST_HOURS * 60; m += 10) {
       var bg = startMmol + total * (absorbed(m) - insulin(m));
@@ -1366,7 +1436,7 @@
       });
     }
     var str = pts.map(function (e) {
-      var mmol = Math.min(Math.max(e.sgv / MGDL_PER_MMOL, 2), 16);
+      var mmol = Math.min(Math.max(e.sgv / MGDL_PER_MMOL, 1), 35);
       return X(e.date).toFixed(1) + ',' + Y(mmol).toFixed(1);
     }).join(' ');
     var line = bgChartEl('polyline',
@@ -1408,8 +1478,15 @@
     var v = document.getElementById('bgTitleVal');
     var t = document.getElementById('bgTrend');
     var n = document.getElementById('bgNote');
-    fetch(NS_URL + '/api/v1/entries.json?count=40')
-      .then(function (r) { return r.json(); })
+    // таймаут запроса 8 с — медленный сервер не подвешивает карточку
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timeout = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
+    fetch(NS_URL + '/api/v1/entries.json?count=40',
+          ctrl ? { signal: ctrl.signal } : undefined)
+      .then(function (r) {
+        if (timeout) clearTimeout(timeout);
+        return r.json();
+      })
       .then(function (data) {
         if (!data || !data.length || data[0].sgv === undefined) {
           v.textContent = '—';
@@ -1427,7 +1504,7 @@
         // в диапазоне 4–10 остаётся зелёный
         t.textContent = DIRECTIONS[e.direction] || '';
         var mins = Math.max(0, Math.round((Date.now() - e.date) / 60000));
-        n.textContent = mins + ' мин назад';
+        n.textContent = mins === 0 ? 'только что' : mins + ' мин назад';
         // предупреждения
         card.classList.remove('warn-high', 'warn-low', 'warn-old');
         if (mmol > BG_HIGH) card.classList.add('warn-high');
@@ -1439,6 +1516,7 @@
         renderBgChart(data);
       })
       .catch(function () {
+        if (timeout) clearTimeout(timeout);
         v.textContent = '—';
         t.textContent = '';
         n.textContent = 'нет связи';
@@ -1448,35 +1526,28 @@
 
   // ================= ИНИЦИАЛИЗАЦИЯ =================
   document.getElementById('search').addEventListener('input', renderList);
-  document.getElementById('selWeight').addEventListener('input', function () {});
   ['giInput'].forEach(function (id) {
-    document.getElementById(id).addEventListener('input', recalc);
+    document.getElementById(id).addEventListener('input', function () {
+      calcFromMeal = false; // ручная правка — поля больше не «из приёма пищи»
+      recalc();
+    });
   });
   ['carbs', 'eatenWeight'].forEach(function (id) {
-    document.getElementById(id).addEventListener('input', recalc);
+    document.getElementById(id).addEventListener('input', function () {
+      calcFromMeal = false;
+      recalc();
+    });
   });
   ['perXe', 'isf', 'target', 'insPerXeMorning', 'insPerXeDay', 'insPerXeEvening'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', recalc);
   });
   // Восстанавливаем сохранённые настройки при открытии
   try {
-    var savedXe = localStorage.getItem('perXe');
-    var savedIns = localStorage.getItem('insPerXe');
-    var savedIsf = localStorage.getItem('isf');
-    var savedTarget = localStorage.getItem('target');
-    var savedIcMorning = localStorage.getItem('insPerXeMorning');
-    var savedIcDay = localStorage.getItem('insPerXeDay');
-    var savedIcEvening = localStorage.getItem('insPerXeEvening');
-    if (savedXe !== null) document.getElementById('perXe').value = savedXe;
-    if (savedIsf !== null) document.getElementById('isf').value = savedIsf;
-    if (savedTarget !== null) document.getElementById('target').value = savedTarget;
-    if (savedIcMorning !== null) document.getElementById('insPerXeMorning').value = savedIcMorning;
-    if (savedIcDay !== null) document.getElementById('insPerXeDay').value = savedIcDay;
-    if (savedIcEvening !== null) document.getElementById('insPerXeEvening').value = savedIcEvening;
-    // настройки помпы
-    PUMP_FIELDS.concat(['pumpSet', 'pumpNeedle', 'sensorSet', 'sensorTime', 'sensorLife']).forEach(function (k) {
+    SETTINGS_KEYS.concat(PUMP_FIELDS, ['pumpSet', 'pumpNeedle',
+                                       'sensorSet', 'sensorTime', 'sensorLife'])
+    .forEach(function (k) {
       var v = localStorage.getItem(k);
-      if (v !== null) document.getElementById(k).value = v;
+      if (v !== null) setVal(k, v);
     });
   } catch (e) { /* нет доступа к localStorage */ }
   // Миграция настроек: при выходе новой версии один раз заменяем
@@ -1501,6 +1572,16 @@
   refreshBg();
   // Обновляем сахар каждые 2 минуты
   setInterval(refreshBg, 2 * 60 * 1000);
+  // При смене временного интервала «Инсулина на 1 ХЕ» пересчитываем сами
+  var lastAppliedIc = insPerXeNow();
+  setInterval(function () {
+    var ic = insPerXeNow();
+    if (ic !== lastAppliedIc) {
+      lastAppliedIc = ic;
+      recalc();
+      renderMeal();
+    }
+  }, 30 * 1000);
 
   // PWA: регистрация service worker (работает на https и localhost)
   if ('serviceWorker' in navigator &&
