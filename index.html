@@ -54,7 +54,7 @@
   .view.active { display: block; }
 
   .card { border-radius: 16px; padding: 16px; margin-bottom: 14px; }
-  .card.green  { background: #B9F0B4; }
+  .card.green  { background: #FFDBA4; }
   .card.white  { background: #ffffff; border: 1px solid #e0e4dc; }
   .card-title {
     display: flex;
@@ -83,11 +83,14 @@
   input:focus { border-color: #2E7D32; }
   .results { display: flex; gap: 12px; margin-bottom: 14px; }
   .result { flex: 1; border-radius: 16px; padding: 6px 12px; text-align: center; }
-  .result.xe { background: #B9F0B4; }
-  .result.ins { background: #D3E4FF; }
+  .result.xe { background: #FFDBA4; }
+  .result.xe .value { color: #7A4A00; }
+  .result.ins { background: #FFD9D2; }
+  .result.corr { background: #FFD9D2; }
   .result .name { font-size: 11px; color: #3d4a3e; margin-top: 1px; }
   .result .value { font-size: 24px; font-weight: 700; color: #143a17; margin-top: 1px; }
-  .result.ins .value { color: #0a2f5c; }
+  .result.ins .value { color: #7a1f12; }
+  .result.corr .value { color: #7a1f12; }
   .result .unit { font-size: 12px; color: #63755f; }
   .note { font-size: 11.5px; color: #7c887d; margin-top: 10px; line-height: 1.4; }
   .formula {
@@ -201,17 +204,28 @@
   .carbs-row { display: flex; gap: 10px; }
   .carbs-row .field { flex: 1; min-width: 0; }
   .carbs-row input { padding: 10px 12px; font-size: 16px; }
-  .set-row { gap: 8px; }
-  .set-row .field { display: flex; flex-direction: column; }
-  .set-row input { margin-top: auto; }
-  .set-row label { font-size: 10.5px; line-height: 1.25; }
+  .carbs3 { gap: 8px; }
+  .carbs3 .field { display: flex; flex-direction: column; }
+  .carbs3 input { margin-top: auto; }
+  .carbs3 label { font-size: 10.5px; line-height: 1.25; white-space: nowrap; }
+  .carbs3 input { padding: 10px 8px; font-size: 15px; }
+  .set-grid { display: flex; gap: 10px; }
+  .set-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .set-col .field { display: flex; flex-direction: column; }
+  .set-col input { margin-top: auto; }
+  .set-col label { font-size: 10.5px; line-height: 1.25; }
+  .set-col input { padding: 8px 10px; font-size: 15px; }
+  #target, #perXe { background: #C9EFC6; color: #1B5E20; }      /* зелёная заливка */
+  #insPerXe, #isf { background: #ECEEEC; color: #555B55; }      /* лёгкая серая заливка */
   .bg-card { position: relative; overflow: hidden; padding-top: 10px; padding-bottom: 6px; min-height: 170px; }
   .bg-card > * { position: relative; z-index: 1; }
   .bg-card .card-title { margin-bottom: 2px; }
+  .bg-title { display: flex; align-items: baseline; gap: 8px; }
   .bg-row { display: flex; align-items: baseline; gap: 10px; }
   .bg-value { font-size: 26px; font-weight: 700; color: #2E7D32; }
-  .bg-value.high { color: #C62828; }
-  .bg-value.low { color: #E65100; }
+  .bg-title-val { font-size: 19px; font-weight: 700; color: #2E7D32; }
+  .bg-title-val.low { color: #E53935; }   /* ниже диапазона — красный */
+  .bg-title-val.high { color: #7A1F12; }  /* выше диапазона — бордовый */
   .bg-trend { font-size: 12.5px; color: #63755f; }
   .bg-time { font-size: 11.5px; color: #9aa598; margin-left: auto; }
   .bg-refresh {
@@ -224,14 +238,16 @@
     z-index: 0; pointer-events: none;
   }
   .bg-target { stroke: #c9d3c6; stroke-width: 1; stroke-dasharray: 4 4; stroke-opacity: .7; }
+  .bg-target-line { stroke: #2E7D32; stroke-width: 1.2; stroke-opacity: .75; }
+  .bg-target-num { fill: #2E7D32; font-size: 9px; font-weight: 700; }
   .bg-forecast { stroke: #E53935; stroke-width: 1.6; stroke-dasharray: 5 4; fill: none; stroke-opacity: .85; }
   .bg-fc-peak { fill: #C62828; }
   .bg-fc-peak-line { stroke: #C62828; stroke-width: 1; stroke-dasharray: 2 3; stroke-opacity: .55; }
   .bg-fc-peak-txt { fill: #C62828; font-size: 10px; font-weight: 700; }
   .bg-axis { font-size: 9px; fill: #96a094; }
-  #bgLine { stroke: #2E7D32; stroke-opacity: .5; }
-  #bgLine.high { stroke: #C62828; }
-  #bgLine.low { stroke: #E65100; }
+  #bgLine { stroke: #2E7D32; }
+  #bgLine.high { stroke: #7A1F12; }
+  #bgLine.low { stroke: #E53935; }
   .bg-card.warn-high { background: #FDECEA; border-color: #C62828; }
   .bg-card.warn-low  { background: #FFF3E0; border-color: #E65100; }
   .bg-card.warn-old  { background: #FFFDE7; border-color: #F9A825; }
@@ -248,26 +264,24 @@
   <div class="view active" id="calcView">
     <!-- текущий сахар с Nightscout -->
     <div class="card white bg-card" id="bgCard">
-      <div class="card-title">🩸 Сахар в крови</div>
-      <div class="bg-row">
-        <span class="bg-value" id="bgValue">—</span>
-        <span class="bg-trend" id="bgTrend"></span>
-        <span class="bg-time" id="bgNote"></span>
-        <button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button>
-      </div>
+      <div class="card-title bg-title">🩸 <span class="bg-title-val" id="bgTitleVal">—</span> <span class="bg-trend" id="bgTrend"></span><span class="bg-time" id="bgNote"></span><button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button></div>
       <svg id="bgChart" class="bg-chart hidden"></svg>
     </div>
 
     <div class="card green">
       <div class="card-title">🥖 Углеводы в 100 г продукта</div>
-      <div class="carbs-row">
+      <div class="carbs-row carbs3">
         <div class="field">
-          <label>Углеводов в 100 г, грамм</label>
-          <input id="carbs" type="text" inputmode="decimal" placeholder="например, 60">
+          <label>Углеводов в 100 г, г</label>
+          <input id="carbs" type="text" inputmode="decimal" placeholder="напр., 60">
         </div>
         <div class="field">
-          <label>Вес съеденного, грамм</label>
-          <input id="eatenWeight" type="text" inputmode="decimal" placeholder="например, 250">
+          <label>Вес порции, г</label>
+          <input id="eatenWeight" type="text" inputmode="decimal" placeholder="напр., 250">
+        </div>
+        <div class="field">
+          <label>ГИ 0–100 (необяз.)</label>
+          <input id="giInput" type="text" inputmode="decimal" placeholder="напр., 55">
         </div>
       </div>
     </div>
@@ -279,8 +293,13 @@
         <div class="unit">ХЕ</div>
       </div>
       <div class="result ins">
-        <div class="name">Доза инсулина</div>
+        <div class="name">Доза инсулина (на еду)</div>
         <div class="value" id="ins">—</div>
+        <div class="unit">ед</div>
+      </div>
+      <div class="result corr">
+        <div class="name">Снижение до цели (болюс)</div>
+        <div class="value" id="corr">—</div>
         <div class="unit">ед</div>
       </div>
     </div>
@@ -288,19 +307,27 @@
     <div class="gi-hint hidden" id="doseHint"></div>
 
     <div class="card white">
-      <div class="card-title">⚙ Настройки</div>
-      <div class="carbs-row set-row">
-        <div class="field">
-          <label>Углеводов в 1 ХЕ, г</label>
-          <input id="perXe" type="text" inputmode="decimal" value="12">
+      <div class="card-title">⚙ Настройки (указать один раз)</div>
+      <div class="set-grid">
+        <div class="set-col">
+          <div class="field">
+            <label>Углеводов в 1 ХЕ, г</label>
+            <input id="perXe" type="text" inputmode="decimal" value="12">
+          </div>
+          <div class="field">
+            <label>Цель сахара, ммоль/л</label>
+            <input id="target" type="text" inputmode="decimal" value="6">
+          </div>
         </div>
-        <div class="field">
-          <label>Инсулина на 1 ХЕ, ед</label>
-          <input id="insPerXe" type="text" inputmode="decimal" value="1">
-        </div>
-        <div class="field">
-          <label>Чувствительность, ммоль/л на 1 ед</label>
-          <input id="isf" type="text" inputmode="decimal" value="3">
+        <div class="set-col">
+          <div class="field">
+            <label>Инсулина на 1 ХЕ, ед</label>
+            <input id="insPerXe" type="text" inputmode="decimal" value="1">
+          </div>
+          <div class="field">
+            <label>Чувств., ммоль/л на 1 ед</label>
+            <input id="isf" type="text" inputmode="decimal" value="3">
+          </div>
         </div>
       </div>
       <div class="note">Подберите коэффициенты вместе с врачом.
@@ -675,6 +702,10 @@
     var r = Math.round(v * 10) / 10;
     return String(r).replace('.', ',');
   }
+  // сахар — всегда с десятыми: 7, а не 7,0 → «7,0»
+  function fmtBg(v) {
+    return v.toFixed(1).replace('.', ',');
+  }
 
   // ================= ВКЛАДКИ =================
   function switchTab(name) {
@@ -721,7 +752,22 @@
     }
   }
 
+  // Болюс на снижение до целевого сахара: (текущий − цель) ÷ чувствительность
+  function updateCorr(bgMmol) {
+    var el = document.getElementById('corr');
+    var target = parseNum(document.getElementById('target').value);
+    var isf = parseNum(document.getElementById('isf').value) || 3;
+    if (bgMmol === null || bgMmol === undefined || target === null || !(isf > 0)) {
+      el.textContent = '—';
+      return;
+    }
+    var corr = (bgMmol - target) / isf;
+    el.textContent = corr > 0 ? fmt(corr) : '0';
+  }
+
   function recalc() {
+    // GI из поля ввода (если указан) — используется в подсказке и прогнозе
+    contextGi = parseNum(document.getElementById('giInput').value);
     var carbs100 = parseNum(document.getElementById('carbs').value);
     var weight = parseNum(document.getElementById('eatenWeight').value);
     var perXe = parseNum(document.getElementById('perXe').value) || 12;
@@ -732,6 +778,7 @@
       localStorage.setItem('perXe', document.getElementById('perXe').value);
       localStorage.setItem('insPerXe', document.getElementById('insPerXe').value);
       localStorage.setItem('isf', document.getElementById('isf').value);
+      localStorage.setItem('target', document.getElementById('target').value);
     } catch (e) { /* приватный режим — просто не сохраняем */ }
     var carbs = (carbs100 !== null && weight !== null) ? carbs100 * weight / 100 : null;
     var xe = '', ins = '', f;
@@ -755,6 +802,9 @@
       forecastData = null;
     }
     setDoseHint();
+    if (lastBgData && lastBgData.length) {
+      updateCorr(lastBgData[0].sgv / MGDL_PER_MMOL);
+    }
     if (lastBgData) renderBgChart(lastBgData);
   }
 
@@ -945,7 +995,9 @@
     var carbs100 = totalWeight > 0 ? total / totalWeight * 100 : total;
     document.getElementById('carbs').value = fmt(carbs100);
     document.getElementById('eatenWeight').value = fmt(totalWeight);
-    contextGi = mealWeightedGi();
+    var gi = mealWeightedGi();
+    contextGi = gi;
+    document.getElementById('giInput').value = gi !== null ? String(Math.round(gi)) : '';
     switchTab('calc');
     recalc();
   }
@@ -1057,6 +1109,15 @@
       lbl.textContent = m;
       svg.appendChild(lbl);
     });
+    // цель сахара: сплошная зелёная линия
+    var tgt = parseNum(document.getElementById('target').value);
+    if (tgt !== null && tgt >= yLo && tgt <= yHi) {
+      svg.appendChild(bgChartEl('line',
+        { x1: padL, y1: Y(tgt), x2: W - padR, y2: Y(tgt), 'class': 'bg-target-line' }));
+      var tl = bgChartEl('text', { x: 2, y: Y(tgt) + 3, 'class': 'bg-target-num' });
+      tl.textContent = fmt(tgt);
+      svg.appendChild(tl);
+    }
     // шкала времени: начало, «сейчас», конец (при прогнозе — будущее время)
     if (fc) {
       [[t0, 'start'], [Date.now(), 'middle'], [t1, 'end']].forEach(function (p, i) {
@@ -1114,7 +1175,7 @@
 
   function refreshBg() {
     var card = document.getElementById('bgCard');
-    var v = document.getElementById('bgValue');
+    var v = document.getElementById('bgTitleVal');
     var t = document.getElementById('bgTrend');
     var n = document.getElementById('bgNote');
     fetch(NS_URL + '/api/v1/entries.json?count=40')
@@ -1129,10 +1190,11 @@
         }
         var e = data[0];
         var mmol = e.sgv / MGDL_PER_MMOL;
-        v.textContent = fmt(mmol);
+        v.textContent = fmtBg(mmol);
         v.classList.remove('high', 'low');
-        if (mmol > BG_HIGH) v.classList.add('high');
-        else if (mmol < BG_LOW) v.classList.add('low');
+        if (mmol < BG_LOW) v.classList.add('low');         // ниже цели — красный
+        else if (mmol > BG_HIGH) v.classList.add('high');  // выше цели — бордовый
+        // в диапазоне 4–10 остаётся зелёный
         t.textContent = DIRECTIONS[e.direction] || '';
         var mins = Math.max(0, Math.round((Date.now() - e.date) / 60000));
         n.textContent = mins + ' мин назад';
@@ -1143,6 +1205,7 @@
         else if (mins > STALE_MINS) card.classList.add('warn-old');
         if (mins > STALE_MINS) n.textContent = '⚠ ' + mins + ' мин назад';
         lastBgData = data;
+        updateCorr(mmol);
         renderBgChart(data);
       })
       .catch(function () {
@@ -1156,13 +1219,13 @@
   // ================= ИНИЦИАЛИЗАЦИЯ =================
   document.getElementById('search').addEventListener('input', renderList);
   document.getElementById('selWeight').addEventListener('input', function () {});
-  ['carbs', 'eatenWeight'].forEach(function (id) {
-    document.getElementById(id).addEventListener('input', function () {
-      contextGi = null; // ручной ввод — GI неизвестен, подсказку скрываем
-      recalc();
-    });
+  ['giInput'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', recalc);
   });
-  ['perXe', 'insPerXe', 'isf'].forEach(function (id) {
+  ['carbs', 'eatenWeight'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', recalc);
+  });
+  ['perXe', 'insPerXe', 'isf', 'target'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', recalc);
   });
   // Восстанавливаем сохранённые настройки при открытии
@@ -1170,9 +1233,11 @@
     var savedXe = localStorage.getItem('perXe');
     var savedIns = localStorage.getItem('insPerXe');
     var savedIsf = localStorage.getItem('isf');
+    var savedTarget = localStorage.getItem('target');
     if (savedXe !== null) document.getElementById('perXe').value = savedXe;
     if (savedIns !== null) document.getElementById('insPerXe').value = savedIns;
     if (savedIsf !== null) document.getElementById('isf').value = savedIsf;
+    if (savedTarget !== null) document.getElementById('target').value = savedTarget;
   } catch (e) { /* нет доступа к localStorage */ }
   renderList();
   renderMeal();
