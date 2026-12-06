@@ -335,7 +335,7 @@
           </div>
           <div class="field">
             <label>Чувств., ммоль/л на 1 ед</label>
-            <input id="isf" type="text" inputmode="decimal" value="3">
+            <input id="isf" type="text" inputmode="decimal" value="10">
           </div>
         </div>
         <div class="set-col">
@@ -862,7 +862,6 @@
     // Сохраняем настройки в память браузера
     try {
       localStorage.setItem('perXe', document.getElementById('perXe').value);
-      localStorage.setItem('insPerXe', document.getElementById('insPerXe').value);
       localStorage.setItem('isf', document.getElementById('isf').value);
       localStorage.setItem('target', document.getElementById('target').value);
       localStorage.setItem('insPerXeMorning', document.getElementById('insPerXeMorning').value);
@@ -1381,6 +1380,20 @@
       var v = localStorage.getItem(k);
       if (v !== null) document.getElementById(k).value = v;
     });
+  } catch (e) { /* нет доступа к localStorage */ }
+  // Миграция настроек: при выходе новой версии один раз заменяем
+  // сохранённые значения актуальными (на всех уже открытых устройствах)
+  var SETTINGS_VER = 2; // 2: чувств. 10, инс/ХЕ по интервалам 1 / 0,7 / 0,6
+  try {
+    if (Number(localStorage.getItem('setVer') || 0) < SETTINGS_VER) {
+      var upd = { perXe: '12', target: '6', isf: '10',
+                  insPerXeMorning: '1', insPerXeDay: '0.7', insPerXeEvening: '0.6' };
+      Object.keys(upd).forEach(function (k) {
+        document.getElementById(k).value = upd[k];
+        localStorage.setItem(k, upd[k]);
+      });
+      localStorage.setItem('setVer', String(SETTINGS_VER));
+    }
   } catch (e) { /* нет доступа к localStorage */ }
   updateSetNote();
   renderList();
