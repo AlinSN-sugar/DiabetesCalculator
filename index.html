@@ -349,7 +349,7 @@
         Настройки сохраняются автоматически (в приложении).</div>
     </div>
     <div class="card white">
-      <div class="card-title">💉 Помпа</div>
+      <div class="card-title">💉 Помпа (в разработке)</div>
       <div class="field">
         <label>Модель помпы</label>
         <input id="pumpModel" type="text" placeholder="например: Accu-Chek Insight">
@@ -820,9 +820,6 @@
       return;
     }
     var corr = (bgMmol - target) / isf;
-    // округление до шага болюса помпы
-    var step = parseNum(document.getElementById('pumpStep').value);
-    if (step > 0 && corr > 0) corr = Math.round(corr / step) * step;
     el.textContent = corr > 0 ? fmt(corr) : '0';
     markTile('corr');
   }
@@ -853,19 +850,10 @@
     if (carbs !== null && perXe > 0) {
       var b = carbs / perXe;
       xe = fmt(b);
-      // доза на еду с округлением до шага болюса помпы
-      var step = parseNum(document.getElementById('pumpStep').value);
-      var doseRaw = b * insPerXe;
-      var dose = step > 0 ? Math.round(doseRaw / step) * step : doseRaw;
-      ins = fmt(dose);
+      ins = fmt(b * insPerXe);
       f = carbs100 + ' г × ' + fmt(weight) + ' ÷ 100 = ' + fmt(carbs) + ' г;  ' +
           fmt(carbs) + ' г ÷ ' + perXe + ' = ' + xe + ' ХЕ;  ' +
           xe + ' ХЕ × ' + fmt(insPerXe) + ' = ' + ins + ' ед';
-      // предупреждение о превышении максимального болюса помпы
-      var maxB = parseNum(document.getElementById('pumpMax').value);
-      if (maxB > 0 && doseRaw > maxB) {
-        f += '  ⚠ выше макс. болюса помпы (' + fmt(maxB) + ' ед)';
-      }
     } else {
       f = 'Введите углеводы в 100 г и вес, чтобы увидеть расчёт';
     }
@@ -912,9 +900,7 @@
   PUMP_FIELDS.forEach(function (id) {
     document.getElementById(id).addEventListener('input', function () {
       savePumpSettings();
-      // шаг и макс. болюс влияют на дозы, DIA и пик — на кривую прогноза
-      if (id === 'pumpStep' || id === 'pumpMax') recalc();
-      if ((id === 'pumpDia' || id === 'pumpPeak') && lastBgData) renderBgChart(lastBgData);
+      // данные полей помпы пока не используются в расчётах
     });
   });
   document.getElementById('pumpSet').addEventListener('input', function () {
@@ -1174,17 +1160,12 @@
     // длительность усвоения углеводов по GI
     var gi = forecastData.gi;
     var D = (gi === undefined || gi === null) ? 165 : (gi >= 70 ? 105 : (gi >= 56 ? 165 : 210));
-    var tauC = D / 3;
-    // инсулин по настройкам помпы: пик из поля, нормировка на DIA
-    var tauI = (parseNum(document.getElementById('pumpPeak').value) || 100) / 2;
-    var diaMin = (parseNum(document.getElementById('pumpDia').value) || 4.5) * 60;
+    var tauC = D / 3, tauI = 50; // минуты
     function absorbed(t) { return 1 - (1 + t / tauC) * Math.exp(-t / tauC); }
-    function insulinRaw(t) { // быстрый аналог: задержка всасывания, пик ~2·τ
+    function insulin(t) { // быстрый аналог: задержка всасывания, пик ~100 мин
       var u = t / tauI;
       return 1 - (1 + u + u * u / 2) * Math.exp(-u);
     }
-    var gDia = insulinRaw(diaMin);
-    function insulin(t) { return insulinRaw(t) / gDia; }
     var pts = [];
     for (var m = 0; m <= FORECAST_HOURS * 60; m += 10) {
       var bg = startMmol + total * (absorbed(m) - insulin(m));
