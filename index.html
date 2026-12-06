@@ -89,14 +89,16 @@
     outline: none;
   }
   input:focus { border-color: #2E7D32; }
-  /* iOS: поле даты не должно быть шире контейнера */
-  input[type="date"] {
+  /* iOS: поля даты/времени не должны быть шире контейнера */
+  input[type="date"], input[type="time"] {
     -webkit-appearance: none;
     appearance: none;
     min-width: 0;
+    width: 100%;
     text-align: left;
   }
-  input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+  input[type="date"]::-webkit-date-and-time-value,
+  input[type="time"]::-webkit-date-and-time-value { text-align: left; }
   .results { display: flex; gap: 12px; margin-bottom: 14px; }
   .result { flex: 1; border-radius: 16px; padding: 6px 12px; text-align: center; }
   .result.xe { background: #FFDBA4; }
