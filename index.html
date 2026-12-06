@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#C62828">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2E7D32">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -19,22 +19,30 @@
     background: #e8ece5;
     display: flex;
     justify-content: center;
-    padding: 24px 12px;
+    /* на телефоне карточка во всю ширину, отступы учитывают «чёлку» iPhone */
+    padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+             calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   }
   .phone {
-    width: 380px;
+    width: 100%;
+    max-width: 380px;
     background: #FCFDF6;
     border-radius: 28px;
     box-shadow: 0 8px 32px rgba(0,0,0,.25);
     padding: 20px 16px 28px;
     min-height: 720px;
   }
-  h1 {
-    font-size: 22px;
-    font-weight: 600;
-    color: #2E7D32;
-    text-align: center;
-    margin-bottom: 12px;
+  /* iPhone/Android: убираем «рамку телефона», контент от края до края */
+  @media (max-width: 420px) {
+    body { padding: 0; background: #FCFDF6; }
+    .phone {
+      max-width: none;
+      border-radius: 0;
+      box-shadow: none;
+      min-height: 100vh;
+      padding: calc(10px + env(safe-area-inset-top)) 12px
+               calc(20px + env(safe-area-inset-bottom));
+    }
   }
   /* ---- вкладки ---- */
   .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
@@ -168,6 +176,11 @@
   .pitem:hover { background: #f4f8f0; }
   .pitem.selected { background: #dcedd8; font-weight: 600; }
   .pitem .carbs { color: #63755f; font-size: 12px; white-space: nowrap; margin-left: 10px; }
+  .pitem .pdel {
+    border: none; background: none; color: #c0392b;
+    font-size: 15px; cursor: pointer; padding: 2px 6px; margin-left: 4px;
+    flex-shrink: 0;
+  }
   .selected-card { background: #dcedd8; margin-top: 12px; }
   .selected-card .pname { font-size: 15px; font-weight: 600; color: #1b3d1e; margin-bottom: 8px; }
   .quick { display: flex; gap: 6px; margin-top: 8px; }
@@ -261,8 +274,6 @@
   .bg-card > * { position: relative; z-index: 1; }
   .bg-card .card-title { margin-bottom: 2px; }
   .bg-title { display: flex; align-items: baseline; gap: 8px; }
-  .bg-row { display: flex; align-items: baseline; gap: 10px; }
-  .bg-value { font-size: 26px; font-weight: 700; color: #2E7D32; }
   .bg-title-val { font-size: 19px; font-weight: 700; color: #2E7D32; }
   .bg-title-val.low { color: #E53935; }   /* ниже диапазона — красный */
   .bg-title-val.high { color: #7A1F12; }  /* выше диапазона — бордовый */
@@ -948,7 +959,7 @@
     var perXe = parseNum(document.getElementById('perXe').value) || 12;
     var insPerXe = insPerXeNow(); // коэффициент по текущему времени
     var isf = parseNum(document.getElementById('isf').value) || ISF_DEFAULT;
-    saveSettings();
+    // Сохранение настроек — в слушателях полей настроек (не при каждом вводе углеводов)
     var carbs = (carbs100 !== null && weight !== null) ? carbs100 * weight / 100 : null;
     var xe = '', ins = '', f;
     if (carbs !== null && perXe > 0) {
@@ -1005,8 +1016,8 @@
       PUMP_FIELDS.forEach(function (k) {
         localStorage.setItem(k, getVal(k));
       });
-      localStorage.setItem('pumpSet', document.getElementById('pumpSet').value);
-      localStorage.setItem('pumpNeedle', document.getElementById('pumpNeedle').value);
+      localStorage.setItem('pumpSet', getVal('pumpSet'));
+      localStorage.setItem('pumpNeedle', getVal('pumpNeedle'));
     } catch (e) { /* приватный режим — просто не сохраняем */ }
   }
 
@@ -1091,6 +1102,26 @@
     c.className = 'carbs';
     c.textContent = fmt(p.carbs) + ' г у/в' + (p.gi !== undefined ? ' · GI ' + p.gi : '');
     row.appendChild(n); row.appendChild(c);
+    // свои продукты можно удалить
+    if (p.cat === '⭐ Мои продукты') {
+      var del = document.createElement('button');
+      del.className = 'pdel';
+      del.textContent = '✕';
+      del.title = 'Удалить продукт';
+      del.onclick = function (e) {
+        e.stopPropagation();
+        if (confirm('Удалить «' + p.name + '» из моих продуктов?')) {
+          customProducts = customProducts.filter(function (m) { return m.name !== p.name; });
+          save('customProducts', customProducts);
+          if (selected && selected.name === p.name) {
+            selected = null;
+            document.getElementById('selectedCard').classList.add('hidden');
+          }
+          renderList();
+        }
+      };
+      row.appendChild(del);
+    }
     row.onclick = function () { selectProduct(p.name, p.carbs, p.gi); };
     return row;
   }
@@ -1539,7 +1570,10 @@
     });
   });
   ['perXe', 'isf', 'target', 'insPerXeMorning', 'insPerXeDay', 'insPerXeEvening'].forEach(function (id) {
-    document.getElementById(id).addEventListener('input', recalc);
+    document.getElementById(id).addEventListener('input', function () {
+      saveSettings(); // настройки пишем только при их изменении, а не при вводе углеводов
+      recalc();
+    });
   });
   // Восстанавливаем сохранённые настройки при открытии
   try {
@@ -1575,6 +1609,9 @@
   // При смене временного интервала «Инсулина на 1 ХЕ» пересчитываем сами
   var lastAppliedIc = insPerXeNow();
   setInterval(function () {
+    // заметки о сроках (катетер/игла/датчик) должны «стареть» сами
+    updateSetNote();
+    updateSensorNote();
     var ic = insPerXeNow();
     if (ic !== lastAppliedIc) {
       lastAppliedIc = ic;
