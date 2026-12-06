@@ -103,6 +103,14 @@
   .result.empty .value { color: #9aa598; }
   .result .unit { font-size: 12px; color: #63755f; }
   .note { font-size: 11.5px; color: #7c887d; margin-top: 10px; line-height: 1.4; }
+  .note.warn {
+    background: #FDECEA;
+    color: #B71C1C;
+    font-weight: 700;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid #F5C6C0;
+  }
   .formula {
     text-align: center;
     font-size: 12px;
@@ -227,6 +235,16 @@
   .set-col input { margin-top: auto; }
   .set-col label { font-size: 10.5px; line-height: 1.25; }
   .set-col input { padding: 8px 10px; font-size: 15px; }
+  /* компенсация высоты: поля настроек компактнее, чтобы карточка «Датчик» не увеличила экран */
+  #settingsView input { padding: 5px 10px; font-size: 14px; }
+  #settingsView .set-col input { padding: 5px 8px; }
+  /* уплотнение вкладки настроек */
+  #settingsView .card { padding: 8px 16px; margin-bottom: 10px; }
+  #settingsView .card-title { margin-bottom: 8px; font-size: 15px; }
+  #settingsView label { font-size: 11px; margin-bottom: 2px; }
+  #settingsView .set-col { gap: 6px; }
+  #settingsView .field { margin-bottom: 0; }
+  #settingsView .note { margin-top: 5px; }
   #target, #perXe { background: #C9EFC6; color: #1B5E20; }      /* зелёная заливка */
   #insPerXe, #isf { background: #ECEEEC; color: #555B55; }      /* лёгкая серая заливка */
   .bg-card { position: relative; overflow: hidden; padding-top: 10px; padding-bottom: 6px; min-height: 170px; }
@@ -361,8 +379,6 @@
           </div>
         </div>
       </div>
-      <div class="note">Подберите коэффициенты вместе с врачом.
-        Настройки сохраняются автоматически (в приложении).</div>
     </div>
     <div class="card white">
       <div class="card-title">💉 Помпа (в разработке)</div>
@@ -370,7 +386,6 @@
         <label>Модель помпы</label>
         <input id="pumpModel" type="text" placeholder="например: Accu-Chek Insight">
       </div>
-      <div style="height:10px"></div>
       <div class="set-grid">
         <div class="set-col">
           <div class="field">
@@ -401,12 +416,36 @@
           </div>
         </div>
       </div>
-      <div style="height:10px"></div>
-      <div class="field">
-        <label>Дата смены катетера</label>
-        <input id="pumpSet" type="date">
-        <div class="note" id="pumpSetNote"></div>
+      <div class="carbs-row">
+        <div class="field">
+          <label>Смена катетера, 6 дн.</label>
+          <input id="pumpSet" type="date">
+          <div class="note" id="pumpSetNote"></div>
+        </div>
+        <div class="field">
+          <label>Смена иглы, 3 дн.</label>
+          <input id="pumpNeedle" type="date">
+          <div class="note" id="pumpNeedleNote"></div>
+        </div>
       </div>
+    </div>
+    <div class="card white">
+      <div class="card-title">ᛒ Libre 2</div>
+      <div class="carbs-row">
+        <div class="field">
+          <label>Установлен</label>
+          <input id="sensorSet" type="date">
+        </div>
+        <div class="field">
+          <label>Время активации</label>
+          <input id="sensorTime" type="time">
+        </div>
+        <div class="field">
+          <label>Срок службы, дн.</label>
+          <input id="sensorLife" type="text" inputmode="decimal" value="14">
+        </div>
+      </div>
+      <div class="note" id="sensorNote"></div>
     </div>
   </div>
 
@@ -916,16 +955,28 @@
         localStorage.setItem(k, document.getElementById(k).value);
       });
       localStorage.setItem('pumpSet', document.getElementById('pumpSet').value);
+      localStorage.setItem('pumpNeedle', document.getElementById('pumpNeedle').value);
     } catch (e) { /* приватный режим — просто не сохраняем */ }
   }
 
+  // Заметка под датой смены: период замены — катетер 6 дн., игла 3 дн.
   function updateSetNote() {
-    var n = document.getElementById('pumpSetNote');
-    var d = document.getElementById('pumpSet').value;
-    if (!d) { n.textContent = ''; return; }
-    var days = Math.floor((Date.now() - new Date(d + 'T00:00').getTime()) / 86400000);
-    if (days <= 0) { n.textContent = 'сменён сегодня'; return; }
-    n.textContent = 'сменён ' + days + ' дн. назад' + (days >= 3 ? ' ⚠ пора менять' : '');
+    function note(inputId, noteId, period) {
+      var n = document.getElementById(noteId);
+      var d = document.getElementById(inputId).value;
+      n.classList.remove('warn');
+      if (!d) { n.textContent = ''; return; }
+      var days = Math.floor((Date.now() - new Date(d + 'T00:00').getTime()) / 86400000);
+      var left = period - days;
+      if (left > 0) {
+        n.textContent = 'замена через ' + left + ' дн.';
+      } else {
+        n.textContent = '⚠ пора менять';
+        n.classList.add('warn');
+      }
+    }
+    note('pumpSet', 'pumpSetNote', 6);
+    note('pumpNeedle', 'pumpNeedleNote', 3);
   }
 
   PUMP_FIELDS.forEach(function (id) {
@@ -934,9 +985,48 @@
       // данные полей помпы пока не используются в расчётах
     });
   });
-  document.getElementById('pumpSet').addEventListener('input', function () {
-    savePumpSettings();
-    updateSetNote();
+  ['pumpSet', 'pumpNeedle'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', function () {
+      savePumpSettings();
+      updateSetNote();
+    });
+  });
+
+  // ================= ДАТЧИК (LIBRE) =================
+  function saveSensor() {
+    try {
+      localStorage.setItem('sensorSet', document.getElementById('sensorSet').value);
+      localStorage.setItem('sensorTime', document.getElementById('sensorTime').value);
+      localStorage.setItem('sensorLife', document.getElementById('sensorLife').value);
+    } catch (e) { /* приватный режим — просто не сохраняем */ }
+  }
+
+  function updateSensorNote() {
+    var n = document.getElementById('sensorNote');
+    n.classList.remove('warn');
+    var d = document.getElementById('sensorSet').value;
+    if (!d) { n.textContent = ''; return; }
+    // момент активации: дата + время (без времени — полночь)
+    var t = document.getElementById('sensorTime').value || '00:00';
+    var act = new Date(d + 'T' + t).getTime();
+    var period = parseNum(document.getElementById('sensorLife').value) || 14;
+    var left = period - (Date.now() - act) / 86400000;
+    if (left > 0) {
+      var days = Math.floor(left);
+      var hours = Math.floor((left - days) * 24);
+      n.textContent = 'замена через ' + days + ' дн.' +
+        (hours > 0 ? ' ' + hours + ' ч' : '');
+    } else {
+      n.textContent = '⚠ пора менять';
+      n.classList.add('warn');
+    }
+  }
+
+  ['sensorSet', 'sensorTime', 'sensorLife'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', function () {
+      saveSensor();
+      updateSensorNote();
+    });
   });
 
   // ================= СПИСОК ПРОДУКТОВ =================
@@ -1384,7 +1474,7 @@
     if (savedIcDay !== null) document.getElementById('insPerXeDay').value = savedIcDay;
     if (savedIcEvening !== null) document.getElementById('insPerXeEvening').value = savedIcEvening;
     // настройки помпы
-    PUMP_FIELDS.concat(['pumpSet']).forEach(function (k) {
+    PUMP_FIELDS.concat(['pumpSet', 'pumpNeedle', 'sensorSet', 'sensorTime', 'sensorLife']).forEach(function (k) {
       var v = localStorage.getItem(k);
       if (v !== null) document.getElementById(k).value = v;
     });
@@ -1404,6 +1494,7 @@
     }
   } catch (e) { /* нет доступа к localStorage */ }
   updateSetNote();
+  updateSensorNote();
   renderList();
   renderMeal();
   recalc();
