@@ -104,6 +104,13 @@
   }
   /* Libre 2: дате нужно больше места, чем времени и сроку службы */
   #sensorRow .field:first-child { flex: 1.6; }
+  #sensorRow .field { display: flex; flex-direction: column; }
+  #sensorRow label { font-size: 10.5px; line-height: 1.2; height: 26px; } /* две строки у всех подписей — поля на одном уровне */
+  #sensorRow input {
+    padding: 2px 10px;
+    height: auto; min-height: 32px;
+    flex: 1; /* поля растягиваются одинаково — iOS не завышает высоту даты */
+  }
   .results { display: flex; gap: 12px; margin-bottom: 14px; }
   .result { flex: 1; border-radius: 16px; padding: 6px 12px; text-align: center; }
   .result.xe { background: #FFDBA4; }
@@ -255,7 +262,6 @@
   .carbs-row .field { flex: 1; min-width: 0; }
   .carbs-row input { padding: 10px 12px; font-size: 16px; }
   /* поля карточки Libre 2 — одной высоты, как обычные поля настроек */
-  #sensorRow input { padding: 2px 10px; height: 32px; }
   .carbs3 { gap: 8px; }
   .carbs3 .field { display: flex; flex-direction: column; }
   .carbs3 input { margin-top: auto; }
@@ -268,7 +274,7 @@
   .set-col label { font-size: 10.5px; line-height: 1.25; }
   .set-col input { padding: 8px 10px; font-size: 15px; }
   /* компенсация высоты: поля настроек компактнее, чтобы карточка «Датчик» не увеличила экран */
-  #settingsView input { padding: 5px 10px; font-size: 14px; }
+  #settingsView input { padding: 5px 10px; font-size: 14px; height: 32px; }
   #settingsView .set-col input { padding: 5px 8px; }
   /* уплотнение вкладки настроек */
   #settingsView .card { padding: 8px 16px; margin-bottom: 10px; }
