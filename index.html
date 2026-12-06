@@ -98,7 +98,12 @@
     text-align: left;
   }
   input[type="date"]::-webkit-date-and-time-value,
-  input[type="time"]::-webkit-date-and-time-value { text-align: left; }
+  input[type="time"]::-webkit-date-and-time-value {
+    text-align: left;
+    white-space: nowrap; /* iOS: дата «6 дек. 2026 г.» в одну строку */
+  }
+  /* Libre 2: дате нужно больше места, чем времени и сроку службы */
+  #sensorRow .field:first-child { flex: 1.6; }
   .results { display: flex; gap: 12px; margin-bottom: 14px; }
   .result { flex: 1; border-radius: 16px; padding: 6px 12px; text-align: center; }
   .result.xe { background: #FFDBA4; }
@@ -249,6 +254,8 @@
   .carbs-row { display: flex; gap: 10px; }
   .carbs-row .field { flex: 1; min-width: 0; }
   .carbs-row input { padding: 10px 12px; font-size: 16px; }
+  /* поля карточки Libre 2 — одной высоты, как обычные поля настроек */
+  #sensorRow input { padding: 2px 10px; height: 32px; }
   .carbs3 { gap: 8px; }
   .carbs3 .field { display: flex; flex-direction: column; }
   .carbs3 input { margin-top: auto; }
@@ -450,7 +457,7 @@
     </div>
     <div class="card white">
       <div class="card-title">ᛒ Libre 2</div>
-      <div class="carbs-row">
+      <div class="carbs-row" id="sensorRow">
         <div class="field">
           <label>Установлен</label>
           <input id="sensorSet" type="date">
