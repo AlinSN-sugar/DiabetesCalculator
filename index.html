@@ -334,6 +334,52 @@
   .bg-card.warn-high { background: #FFF0EE; box-shadow: inset 0 0 0 1.5px rgba(255,59,48,.45); }
   .bg-card.warn-low  { background: #FFF4E5; box-shadow: inset 0 0 0 1.5px rgba(255,149,0,.5); }
   .bg-card.warn-old  { background: #FFFBEA; box-shadow: inset 0 0 0 1.5px rgba(255,204,0,.5); }
+
+  /* ---- синхронизация настроек ---- */
+  .sync-row {
+    display: flex; align-items: baseline; gap: 6px;
+    font-size: 12.5px; margin-bottom: 8px;
+  }
+  .sync-label { color: #8E8E93; }
+  .sync-status { color: #000; font-weight: 600; }
+  .sync-btns { display: flex; gap: 8px; margin-bottom: 10px; }
+  .sync-btn {
+    flex: 1; padding: 8px 4px;
+    border: none; border-radius: 10px;
+    background: rgba(0,122,255,.12); color: #007AFF;
+    font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .sync-btn:active { background: rgba(0,122,255,.22); }
+  .lock-btn {
+    margin-top: 8px; padding: 9px 10px;
+    border-radius: 10px; text-align: center;
+    background: rgba(118,118,128,.12); color: #3C3C43;
+    font-size: 12.5px; font-weight: 600;
+    cursor: pointer; user-select: none;
+    transition: background .3s;
+  }
+  .lock-btn.pressing { background: rgba(255,59,48,.25); }
+  .lock-btn.on { background: rgba(255,59,48,.16); color: #D70015; }
+  /* заблокированные поля настроек */
+  #settingsView.locked .set-col input,
+  #settingsView.locked .carbs-row input,
+  #settingsView.locked .carbs-row label {
+    pointer-events: none; opacity: .5;
+  }
+  /* плашка «на сервере новые настройки» */
+  .sync-banner {
+    background: rgba(0,122,255,.1);
+    border-radius: 14px; padding: 10px 12px; margin-bottom: 14px;
+    font-size: 13px; color: #000;
+  }
+  .sync-banner-text { line-height: 1.4; margin-bottom: 8px; }
+  .sync-banner-btns { display: flex; gap: 8px; }
+  .sync-yes, .sync-no {
+    flex: 1; padding: 8px 4px; border: none; border-radius: 10px;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .sync-yes { background: #007AFF; color: #fff; }
+  .sync-no { background: rgba(118,118,128,.14); color: #3C3C43; }
 </style>
 </head>
 <body>
@@ -346,6 +392,14 @@
 
   <!-- ================= ВКЛАДКА КАЛЬКУЛЯТОР ================= -->
   <div class="view active" id="calcView">
+    <!-- плашка: на сервере новые настройки -->
+    <div class="sync-banner hidden" id="syncBanner">
+      <div class="sync-banner-text" id="syncBannerText"></div>
+      <div class="sync-banner-btns">
+        <button class="sync-yes" onclick="applyServerSettings()">Применить</button>
+        <button class="sync-no" onclick="hideSyncBanner()">Не сейчас</button>
+      </div>
+    </div>
     <!-- текущий сахар с Nightscout -->
     <div class="card white bg-card" id="bgCard">
       <div class="card-title bg-title">🩸 <span class="bg-title-val" id="bgTitleVal">—</span> <span class="bg-trend" id="bgTrend"></span><span class="bg-time" id="bgNote"></span><button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button></div>
@@ -495,6 +549,23 @@
         </div>
       </div>
       <div class="note" id="sensorNote"></div>
+    </div>
+    <div class="card white" id="syncCard">
+      <div class="card-title">☁ Синхронизация</div>
+      <div class="sync-row">
+        <span class="sync-label">На сервере:</span>
+        <span class="sync-status" id="syncStatus">проверяю…</span>
+      </div>
+      <div class="sync-btns">
+        <button class="sync-btn" onclick="pushSettingsToServer()">☁ Сохранить</button>
+        <button class="sync-btn" onclick="checkServerSettings(true)">⟳ Проверить</button>
+        <button class="sync-btn" onclick="undoSettingsChange()">↩ Отменить</button>
+      </div>
+      <div class="field">
+        <label>Ключ сервера (api-secret) — для записи</label>
+        <input id="apiSecret" type="password" placeholder="ввести один раз, хранится в телефоне">
+      </div>
+      <div class="lock-btn" id="lockBtn">🔒 Настройки заблокированы: нет (удерживайте 2 с)</div>
     </div>
   </div>
 
@@ -871,8 +942,51 @@
   // ключи настроек, сохраняемых как строки
   var SETTINGS_KEYS = ['perXe', 'isf', 'target',
                        'insPerXeMorning', 'insPerXeDay', 'insPerXeEvening'];
+  // все синхронизируемые настройки собираются после объявления PUMP_FIELDS (см. ниже)
+
+  // ---- история изменений (для «Отменить последнее») ----
+  function snapshotSettings() {
+    var v = {};
+    SYNC_KEYS.forEach(function (k) { v[k] = getVal(k); });
+    return { savedAt: Date.now(), v: v };
+  }
+  function applySnapshot(s) {
+    if (!s || !s.v) return;
+    // применяемые извне настройки (сервер, отмена) всегда можно откатить:
+    // текущее состояние принудительно пишем в историю
+    try { localStorage.setItem('settingsPrev', JSON.stringify(snapshotSettings())); } catch (e) {}
+    SYNC_KEYS.forEach(function (k) {
+      if (s.v[k] !== undefined) setVal(k, s.v[k]);
+    });
+    lastSavedSettings = snapshotSettings();
+    saveSettings();
+    updateSetNote();
+    updateSensorNote();
+    recalc();
+  }
+  function settingsSummary() {
+    return 'чувств. ' + (getVal('isf') || '—') +
+           ' · цель ' + (getVal('target') || '—') +
+           ' · углеводов в ХЕ ' + (getVal('perXe') || '—') +
+           ' · инс/ХЕ ' + (getVal('insPerXeMorning') || '—') + '/' +
+           (getVal('insPerXeDay') || '—') + '/' + (getVal('insPerXeEvening') || '—');
+  }
+  var lastSavedSettings = null; // текущая версия настроек (для сравнения)
   function saveSettings() {
+    var now = snapshotSettings();
     try {
+      // «Отменить последнее»: базой для отмены становится состояние до серии
+      // правок — запоминаем первое изменение серии, дальнейшие правки в течение
+      // 30 с её не затирают
+      if (lastSavedSettings &&
+          JSON.stringify(now.v) !== JSON.stringify(lastSavedSettings.v) &&
+          (Date.now() - lastSavedSettings.savedAt > 30000 ||
+           !localStorage.getItem('settingsPrev'))) {
+        localStorage.setItem('settingsPrev', JSON.stringify(lastSavedSettings));
+      }
+      if (!lastSavedSettings || JSON.stringify(now.v) !== JSON.stringify(lastSavedSettings.v)) {
+        lastSavedSettings = now;
+      }
       SETTINGS_KEYS.forEach(function (k) {
         localStorage.setItem(k, getVal(k));
       });
@@ -1038,6 +1152,9 @@
   // ================= НАСТРОЙКИ ПОМПЫ =================
   var PUMP_FIELDS = ['pumpDia', 'pumpBasal', 'pumpStep',
                      'pumpMax', 'pumpTarget', 'pumpPeak'];
+  // все синхронизируемые настройки: коэффициенты + помпа + датчик
+  var SYNC_KEYS = SETTINGS_KEYS.concat(PUMP_FIELDS,
+                ['pumpSet', 'pumpNeedle', 'sensorSet', 'sensorTime', 'sensorLife']);
 
   function savePumpSettings() {
     try {
@@ -1583,6 +1700,174 @@
       });
   }
 
+  // ================= СИНХРОНИЗАЦИЯ НАСТРОЕК =================
+  var SYNC_DEVICE = 'DiabetesCalculator';
+
+  function fmtSyncTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ' +
+           p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function updateSyncStatus(text) {
+    document.getElementById('syncStatus').textContent = text;
+  }
+
+  function fetchServerSettings() {
+    return fetch(NS_URL + '/api/v1/devicestatus.json?count=50')
+      .then(function (r) { return r.json(); })
+      .then(function (list) {
+        var mine = (list || []).filter(function (d) {
+          return d && d.device === SYNC_DEVICE && d.settings;
+        });
+        mine.sort(function (a, b) {
+          return new Date(b.createdAt) - new Date(a.createdAt);
+        });
+        return mine[0] || null;
+      });
+  }
+
+  // сохранить текущие настройки на сервер (защита: подтверждение)
+  function pushSettingsToServer() {
+    if (typeof settingsLocked !== 'undefined' && settingsLocked) {
+      alert('Настройки заблокированы. Сначала разблокируйте их (удерживайте 🔒 2 секунды).');
+      return;
+    }
+    var secret = getVal('apiSecret').trim();
+    if (!secret) {
+      alert('Введите ключ сервера (api-secret) — без него Nightscout не разрешает запись.\nОн хранится только в этом телефоне.');
+      return;
+    }
+    if (!confirm('Сохранить настройки на сервер?\n\n' + settingsSummary())) return;
+    var rec = {
+      device: SYNC_DEVICE,
+      createdAt: new Date().toISOString(),
+      settings: snapshotSettings().v
+    };
+    fetch(NS_URL + '/api/v1/devicestatus.json', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'api-secret': secret },
+      body: JSON.stringify(rec)
+    })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function () {
+      try { localStorage.setItem('syncAppliedAt', String(new Date(rec.createdAt).getTime())); } catch (e) {}
+      updateSyncStatus('сохранено ' + fmtSyncTime(rec.createdAt));
+    })
+    .catch(function (e) {
+      alert('Не удалось сохранить на сервер: ' + e.message +
+            '.\nПроверьте ключ (api-secret) и связь.');
+    });
+  }
+
+  var pendingServerSettings = null;
+
+  // проверить сервер; при новее локальных — предложить применить
+  function checkServerSettings(interactive) {
+    updateSyncStatus('проверяю…');
+    fetchServerSettings()
+      .then(function (rec) {
+        if (!rec) {
+          updateSyncStatus('на сервере ещё нет настроек');
+          if (interactive) alert('На сервере пока нет сохранённых настроек.');
+          return;
+        }
+        var appliedAt = Number(localStorage.getItem('syncAppliedAt') || 0);
+        var serverAt = new Date(rec.createdAt).getTime();
+        updateSyncStatus('от ' + fmtSyncTime(rec.createdAt));
+        if (serverAt > appliedAt) {
+          pendingServerSettings = rec;
+          document.getElementById('syncBannerText').textContent =
+            '☁ На сервере настройки от ' + fmtSyncTime(rec.createdAt) +
+            ' (' + (rec.settings.isf || '?') + ' чувств.) — применить на этом телефоне?';
+          document.getElementById('syncBanner').classList.remove('hidden');
+        } else if (interactive) {
+          alert('На сервере настройки от ' + fmtSyncTime(rec.createdAt) +
+                ' — уже применены на этом телефоне.');
+        }
+      })
+      .catch(function () {
+        updateSyncStatus('сервер недоступен');
+        if (interactive) alert('Не удалось связаться с сервером. Попробуйте позже.');
+      });
+  }
+
+  function applyServerSettings() {
+    if (!pendingServerSettings || !pendingServerSettings.settings) return;
+    applySnapshot({ v: pendingServerSettings.settings, savedAt: Date.now() });
+    try { localStorage.setItem('syncAppliedAt', String(new Date(pendingServerSettings.createdAt).getTime())); } catch (e) {}
+    pendingServerSettings = null;
+    hideSyncBanner();
+    updateSyncStatus('применены с сервера');
+  }
+
+  function hideSyncBanner() {
+    document.getElementById('syncBanner').classList.add('hidden');
+  }
+
+  // «Отменить последнее изменение» настроек
+  function undoSettingsChange() {
+    var prev = null;
+    try { prev = JSON.parse(localStorage.getItem('settingsPrev')); } catch (e) {}
+    if (!prev || !prev.v) {
+      alert('Нечего отменять — последнее изменение уже принято.');
+      return;
+    }
+    if (!confirm('Вернуть настройки к состоянию на ' + fmtSyncTime(new Date(prev.savedAt).toISOString()) +
+                 '?\n\nБудет: ' + settingsSummaryOf(prev.v))) return;
+    applySnapshot(prev);
+  }
+
+  function settingsSummaryOf(v) {
+    return 'чувств. ' + (v.isf || '—') + ' · цель ' + (v.target || '—') +
+           ' · ХЕ ' + (v.perXe || '—') + ' · инс/ХЕ ' +
+           (v.insPerXeMorning || '—') + '/' + (v.insPerXeDay || '—') + '/' + (v.insPerXeEvening || '—');
+  }
+
+  // ================= ЗАЩИТА: БЛОКИРОВКА НАСТРОЕК =================
+  var settingsLocked = false;
+  var lockPressTimer = null;
+
+  function updateLockBtn() {
+    var b = document.getElementById('lockBtn');
+    b.classList.toggle('on', settingsLocked);
+    b.textContent = settingsLocked
+      ? '🔒 Настройки заблокированы (удерживайте 2 с, чтобы снять)'
+      : '🔒 Настройки открыты (удерживайте 2 с, чтобы заблокировать)';
+  }
+
+  function setLocked(v) {
+    settingsLocked = v;
+    try { localStorage.setItem('settingsLocked', v ? '1' : ''); } catch (e) {}
+    document.getElementById('settingsView').classList.toggle('locked', v);
+    updateLockBtn();
+  }
+
+  function startLockPress() {
+    var b = document.getElementById('lockBtn');
+    b.classList.add('pressing');
+    lockPressTimer = setTimeout(function () {
+      lockPressTimer = null;
+      b.classList.remove('pressing');
+      setLocked(!settingsLocked);
+    }, 2000);
+  }
+
+  function cancelLockPress() {
+    var b = document.getElementById('lockBtn');
+    b.classList.remove('pressing');
+    if (lockPressTimer) { clearTimeout(lockPressTimer); lockPressTimer = null; }
+  }
+
+  document.getElementById('lockBtn').addEventListener('pointerdown', startLockPress);
+  document.getElementById('lockBtn').addEventListener('pointerup', cancelLockPress);
+  document.getElementById('lockBtn').addEventListener('pointerleave', cancelLockPress);
+
   // ================= ИНИЦИАЛИЗАЦИЯ =================
   document.getElementById('search').addEventListener('input', renderList);
   ['giInput'].forEach(function (id) {
@@ -1632,6 +1917,18 @@
   renderMeal();
   recalc();
   refreshBg();
+  // ---- синхронизация и защита ----
+  // api-secret хранится только в этом телефоне
+  try { setVal('apiSecret', localStorage.getItem('apiSecret') || ''); } catch (e) {}
+  document.getElementById('apiSecret').addEventListener('input', function () {
+    try { localStorage.setItem('apiSecret', getVal('apiSecret')); } catch (e) {}
+  });
+  settingsLocked = localStorage.getItem('settingsLocked') === '1';
+  document.getElementById('settingsView').classList.toggle('locked', settingsLocked);
+  updateLockBtn();
+  lastSavedSettings = snapshotSettings(); // точка отсчёта истории изменений
+  // проверить сервер: нет ли настроек новее применённых
+  checkServerSettings(false);
   // Обновляем сахар каждые 2 минуты
   setInterval(refreshBg, 2 * 60 * 1000);
   // При смене временного интервала «Инсулина на 1 ХЕ» пересчитываем сами
