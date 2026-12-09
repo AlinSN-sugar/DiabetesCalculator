@@ -500,21 +500,14 @@
   <!-- ================= ВКЛАДКА ЖУРНАЛ ================= -->
   <div class="view" id="journalView">
 
-    <!-- форма новой записи: порядок карточек как в Дневнике -->
+    <!-- график: сахар, еда, инсулин, прогноз -->
     <div class="card white">
-      <div class="card-title">📅 Дата и время приёма</div>
-      <div class="carbs-row">
-        <div class="field">
-          <label>Дата</label>
-          <input id="jDate" type="date">
-        </div>
-        <div class="field">
-          <label>Время</label>
-          <input id="jTime" type="time">
-        </div>
-      </div>
+      <div class="card-title">📈 Сахар, еда и инсулин</div>
+      <svg id="jChart" width="100%" height="220"></svg>
+      <div class="note">🟠 приём пищи (внизу, высота — ХЕ) · 🔵 инсулин (высота — ед) · <span style="color:#007AFF">– –</span> прогноз · сплошная линия — факт с датчика</div>
     </div>
 
+    <!-- форма новой записи: порядок карточек как в Дневнике -->
     <div class="card green">
       <div class="card-title"><span>🥖 Углеводы в 100 г продукта</span><button class="meal-clear hidden" id="jCarbsClearBtn" onclick="jClearFree()" title="Очистить поля">🗑</button></div>
       <div class="carbs-row carbs3">
@@ -548,6 +541,20 @@
     </div>
 
     <div class="card white">
+      <div class="card-title">📅 Дата и время приёма</div>
+      <div class="carbs-row">
+        <div class="field">
+          <label>Дата</label>
+          <input id="jDate" type="date">
+        </div>
+        <div class="field">
+          <label>Время</label>
+          <input id="jTime" type="time">
+        </div>
+      </div>
+    </div>
+
+    <div class="card white">
       <div class="card-title">💉 Что зафиксировать</div>
       <div class="carbs-row">
         <div class="field">
@@ -565,13 +572,6 @@
         <input id="jNote" type="text" placeholder="напр., после спортзала, в гостях">
       </div>
       <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
-    </div>
-
-    <!-- график: сахар, еда, инсулин, прогноз -->
-    <div class="card white">
-      <div class="card-title">📈 Сахар, еда и инсулин</div>
-      <svg id="jChart" width="100%" height="220"></svg>
-      <div class="note">🟠 приём пищи (внизу, высота — ХЕ) · 🔵 инсулин (высота — ед) · <span style="color:#007AFF">– –</span> прогноз · сплошная линия — факт с датчика</div>
     </div>
 
     <!-- хранилище GitHub -->
