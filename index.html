@@ -2259,7 +2259,7 @@
           .then(function (bg) {
             if (bg && bg.length) journalBgData = bg;
             renderJournalChart(all);
-            renderList(all);
+            renderJList(all);
           });
       });
     })
@@ -2268,7 +2268,7 @@
     });
   }
 
-  function renderList(all) {
+  function renderJList(all) {
     var list = document.getElementById('jList');
     all = all || [];
     if (!all.length) {
