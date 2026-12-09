@@ -500,9 +500,9 @@
   <!-- ================= ВКЛАДКА ЖУРНАЛ ================= -->
   <div class="view" id="journalView">
 
-    <!-- форма новой записи -->
+    <!-- форма новой записи: порядок карточек как в Дневнике -->
     <div class="card white">
-      <div class="card-title">✍ Новая запись</div>
+      <div class="card-title">📅 Дата и время приёма</div>
       <div class="carbs-row">
         <div class="field">
           <label>Дата</label>
@@ -513,27 +513,53 @@
           <input id="jTime" type="time">
         </div>
       </div>
+    </div>
+
+    <div class="card green">
+      <div class="card-title"><span>🥖 Углеводы в 100 г продукта</span><button class="meal-clear hidden" id="jCarbsClearBtn" onclick="jClearFree()" title="Очистить поля">🗑</button></div>
+      <div class="carbs-row carbs3">
+        <div class="field">
+          <label>Углеводов в 100 г, г</label>
+          <input id="jCarbs" type="text" inputmode="decimal" placeholder="напр., 60">
+        </div>
+        <div class="field">
+          <label>Вес порции, г</label>
+          <input id="jWeight" type="text" inputmode="decimal" placeholder="напр., 250">
+        </div>
+        <div class="field">
+          <label>ГИ 0–100 (необяз.)</label>
+          <input id="jGi" type="text" inputmode="decimal" placeholder="напр., 55">
+        </div>
+      </div>
+    </div>
+
+    <div class="card white">
+      <div class="card-title">🍽 Приём пищи</div>
+      <!-- перечень, прикреплённый с вкладки Продукты -->
+      <div id="jAttachBox" class="hidden">
+        <div class="j-attach-title">Из вкладки «Продукты»:</div>
+        <div class="meal-list" id="jAttachList"></div>
+        <div class="meal-total" style="display:flex">
+          <span>Всего углеводов:</span><span id="jAttachCarbs">0 г</span>
+        </div>
+        <button class="btn ghost" onclick="jDetachMeal()">✕ Убрать приём из записи</button>
+      </div>
+      <div class="note" id="jAttachHint">Перечень еды — на вкладке «🍽 Продукты»: соберите приём и нажмите «📖 Записать в журнал».</div>
+    </div>
+
+    <div class="card white">
+      <div class="card-title">💉 Что зафиксировать</div>
       <div class="carbs-row">
         <div class="field">
           <label>ХЕ съеденного</label>
-          <input id="jXe" type="text" inputmode="decimal" placeholder="напр., 4,5">
+          <input id="jXe" type="text" inputmode="decimal" placeholder="авто или напр., 4,5">
         </div>
         <div class="field">
           <label>Инсулин, ед</label>
           <input id="jIns" type="text" inputmode="decimal" placeholder="напр., 4,2">
         </div>
       </div>
-      <!-- приём пищи, прикреплённый с вкладки Продукты -->
-      <div id="jAttachBox" class="hidden" style="margin-top:10px">
-        <div class="j-attach-title">🍽 Приём пищи (из Продуктов)</div>
-        <div class="meal-list" id="jAttachList"></div>
-        <div class="meal-total" style="display:flex">
-          <span>Всего углеводов:</span><span id="jAttachCarbs">0 г</span>
-        </div>
-        <div class="note" id="jAttachXe" style="margin-top:4px"></div>
-        <button class="btn ghost" onclick="jDetachMeal()">✕ Убрать приём из записи</button>
-      </div>
-      <div class="note" id="jAttachHint">Перечень еды собирается на вкладке «🍽 Продукты»: найдите продукты, добавьте в приём пищи и нажмите «📖 Записать в журнал».</div>
+      <div class="note" id="jXeAuto" style="margin-top:4px"></div>
       <div class="field" style="margin-top:6px">
         <label>Заметка (необязательно)</label>
         <input id="jNote" type="text" placeholder="напр., после спортзала, в гостях">
@@ -2055,23 +2081,54 @@
     var has = jAttach.length > 0;
     box.classList.toggle('hidden', !has);
     hint.classList.toggle('hidden', has);
-    if (!has) return;
-    var list = document.getElementById('jAttachList');
-    list.innerHTML = '';
-    jAttach.forEach(function (m) {
-      var row = document.createElement('div');
-      row.className = 'meal-item';
-      var left = document.createElement('span');
-      left.textContent = m.name + ', ' + fmt(m.weight) + ' г';
-      var right = document.createElement('span');
-      right.textContent = fmt(m.carbs * m.weight / 100) + ' г';
-      row.appendChild(left); row.appendChild(right);
-      list.appendChild(row);
-    });
-    var total = jAttachCarbs();
-    document.getElementById('jAttachCarbs').textContent = fmt(total) + ' г';
+    if (has) {
+      var list = document.getElementById('jAttachList');
+      list.innerHTML = '';
+      jAttach.forEach(function (m) {
+        var row = document.createElement('div');
+        row.className = 'meal-item';
+        var left = document.createElement('span');
+        left.textContent = m.name + ', ' + fmt(m.weight) + ' г';
+        var right = document.createElement('span');
+        right.textContent = fmt(m.carbs * m.weight / 100) + ' г';
+        row.appendChild(left); row.appendChild(right);
+        list.appendChild(row);
+      });
+      document.getElementById('jAttachCarbs').textContent = fmt(jAttachCarbs()) + ' г';
+    }
+    jAutoXe();
+  }
+
+  // ---- свободный ввод «Углеводы в 100 г продукта» — как в Дневнике ----
+  function jFreeCarbs() {
+    var c100 = parseNum(getVal('jCarbs'));
+    var w = parseNum(getVal('jWeight'));
+    if (c100 === null || w === null) return null;
+    return { carbs100: c100, weight: w, gi: parseNum(getVal('jGi')), total: c100 * w / 100 };
+  }
+
+  // ХЕ записи = прикреплённый приём + свободный ввод (авто, можно поправить вручную)
+  function jAutoXe() {
     var perXe = parseNum(getVal('perXe')) || 12;
-    document.getElementById('jAttachXe').textContent = 'Итого: ' + fmt(total / perXe) + ' ХЕ';
+    var free = jFreeCarbs();
+    var total = jAttachCarbs() + (free ? free.total : 0);
+    var has = total > 0;
+    document.getElementById('jCarbsClearBtn').classList.toggle('hidden', !free);
+    if (has) setVal('jXe', fmt(total / perXe));
+    var line = document.getElementById('jXeAuto');
+    var parts = [];
+    if (jAttach.length) parts.push('из Продуктов ' + fmt(jAttachCarbs()) + ' г');
+    if (free) parts.push('свободный ввод ' + fmt(free.total) + ' г');
+    line.textContent = has
+      ? 'Итого ' + fmt(total) + ' г у/в → ' + fmt(total / perXe) + ' ХЕ (' + parts.join(' + ') + ')'
+      : '';
+  }
+
+  function jClearFree() {
+    setVal('jCarbs', '');
+    setVal('jWeight', '');
+    setVal('jGi', '');
+    jAutoXe();
   }
 
   // кнопка «📖 Записать в журнал» на вкладке Продукты:
@@ -2083,9 +2140,6 @@
     }
     jAttach = meal.slice();
     renderJAttach();
-    // ХЕ из прикреплённого приёма — в поле (можно поправить)
-    var perXe = parseNum(getVal('perXe')) || 12;
-    setVal('jXe', fmt(jAttachCarbs() / perXe));
     // дата/время — «сейчас», при необходимости поправить
     var now = new Date();
     function p(n) { return (n < 10 ? '0' : '') + n; }
@@ -2109,9 +2163,18 @@
     var items = jAttach.map(function (m) {
       return { name: m.name, carbs: m.carbs, gi: m.gi, weight: m.weight };
     });
-    var foodText = jAttach.map(function (m) {
-      return m.name + ' ' + fmt(m.weight) + ' г';
-    }).join('; ');
+    var foodParts = [];
+    if (jAttach.length) {
+      foodParts.push(jAttach.map(function (m) {
+        return m.name + ' ' + fmt(m.weight) + ' г';
+      }).join('; '));
+    }
+    var free = jFreeCarbs();
+    if (free) {
+      items.push({ name: 'Свободный ввод', carbs: free.carbs100, gi: free.gi, weight: free.weight });
+      foodParts.push(fmt(free.carbs100) + ' г у/в × ' + fmt(free.weight) + ' г');
+    }
+    var foodText = foodParts.join('; ');
     var fullNote = foodText ? (note ? foodText + '. ' + note : foodText) : note;
     if (xe <= 0 && ins <= 0) {
       alert('Укажите хотя бы что-то одно: ХЕ или дозу инсулина.');
@@ -2142,6 +2205,7 @@
       })
       .then(function () {
         setVal('jXe', ''); setVal('jIns', ''); setVal('jNote', '');
+        setVal('jCarbs', ''); setVal('jWeight', ''); setVal('jGi', '');
         jDetachMeal();
         // вернуть дату/время на «сейчас» для следующей записи
         var now = new Date();
@@ -2653,6 +2717,9 @@
     });
     document.getElementById('ghToken').addEventListener('input', function () {
       try { localStorage.setItem('ghToken', getVal('ghToken')); } catch (e) {}
+    });
+    ['jCarbs', 'jWeight', 'jGi'].forEach(function (id) {
+      document.getElementById(id).addEventListener('input', jAutoXe);
     });
     renderJAttach();
   })();
