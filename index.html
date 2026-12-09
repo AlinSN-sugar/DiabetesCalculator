@@ -521,7 +521,7 @@
 
     <!-- график: сахар, еда, инсулин, прогноз — карточка как в Дневнике -->
     <div class="card white bg-card" id="jBgCard">
-      <div class="card-title bg-title">🩸 <span class="bg-title-val" id="jBgTitleVal">—</span> <span class="bg-trend" id="jBgTrend"></span><span class="bg-time" id="jBgNote"></span></div>
+      <div class="card-title bg-title">🩸 <span class="bg-title-val" id="jBgTitleVal">—</span> <span class="bg-trend" id="jBgTrend"></span><span class="bg-time" id="jBgNote"></span><button class="bg-refresh" onclick="jRefresh()" title="Обновить">🔄</button></div>
       <svg id="jChart" class="bg-chart hidden"></svg>
     </div>
     <div class="note" style="margin:8px 2px 0">🟠 приём пищи · 🔵 инсулин · <span style="color:#FF3B30">– –</span> прогноз (пик помечен) · сплошная линия — факт</div>
@@ -2322,6 +2322,7 @@
         all.sort(function (a, b) {
           return new Date(b.created_at) - new Date(a.created_at);
         });
+        jLastEntries = all;
         // сахар для графика: ~10 часов истории
         return fetch(NS_URL + '/api/v1/entries.json?count=120')
           .then(function (r) { return r.json(); })
@@ -2397,6 +2398,22 @@
   var J_CHART_HOURS = 6;   // история на графике, часов
   var J_FC_HOURS = 4.5;    // горизонт прогноза от записи, часов
   var journalBgData = null; // сахар с датчика (подгружается вместе с журналом)
+  var jLastEntries = [];    // записи журнала, показанные на графике
+
+  // кнопка 🔄 на карточке сахара журнала: обновить сахар и перерисовать
+  function jRefresh() {
+    fetch(NS_URL + '/api/v1/entries.json?count=120')
+      .then(function (r) { return r.json(); })
+      .then(function (bg) {
+        if (bg && bg.length) journalBgData = bg;
+        fillBgHeader(journalBgData, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
+        renderJournalChart(jLastEntries);
+      })
+      .catch(function () {
+        fillBgHeader(null, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
+        document.getElementById('jBgNote').textContent = 'нет связи';
+      });
+  }
 
   // сахар в произвольный момент: линейная интерполяция между точками датчика
   function jSugarAt(pts, t) {
