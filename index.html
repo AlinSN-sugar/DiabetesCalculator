@@ -397,12 +397,35 @@
     font-size: 13px; line-height: 1.45; color: #000;
   }
   .trend-banner b.trend-xe { font-size: 17px; color: #007AFF; }
+  /* ---- вкладка Журнал ---- */
+  .j-save {
+    width: 100%; margin-top: 10px; padding: 11px;
+    border: none; border-radius: 12px;
+    background: #34C759; color: #fff;
+    font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .j-save:active { background: #2AA64A; }
+  .j-day { font-size: 12px; font-weight: 700; color: #8E8E93; margin: 10px 2px 4px; text-transform: capitalize; }
+  .j-entry {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 2px; border-bottom: 1px solid #F2F2F7;
+    font-size: 13px;
+  }
+  .j-entry:last-child { border-bottom: none; }
+  .j-time { font-weight: 700; color: #000; min-width: 38px; }
+  .j-badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 7px; white-space: nowrap; }
+  .j-carb { background: rgba(255,149,0,.15); color: #C93400; }
+  .j-ins { background: rgba(0,122,255,.13); color: #0071E3; }
+  .j-queue { background: rgba(255,204,0,.18); color: #936F00; }
+  .j-note { flex: 1; min-width: 0; color: #3C3C43; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .j-del { border: none; background: none; font-size: 15px; cursor: pointer; padding: 4px; }
 </style>
 </head>
 <body>
 <div class="phone">
   <div class="tabs">
     <button class="tab active" id="tabCalc" onclick="switchTab('calc')">📓 Дневник</button>
+    <button class="tab" id="tabJournal" onclick="switchTab('journal')">📖 Журнал</button>
     <button class="tab" id="tabFood" onclick="switchTab('food')">🍽 Продукты</button>
     <button class="tab" id="tabSettings" onclick="switchTab('settings')">⚙ Настройки</button>
   </div>
@@ -471,6 +494,56 @@
     <div class="gi-hint hidden" id="doseHint"></div>
 
     <div class="formula" id="formula">Введите углеводы, чтобы увидеть расчёт</div>
+  </div>
+
+  <!-- ================= ВКЛАДКА ЖУРНАЛ ================= -->
+  <div class="view" id="journalView">
+
+    <!-- форма новой записи -->
+    <div class="card white">
+      <div class="card-title">✍ Новая запись</div>
+      <div class="carbs-row">
+        <div class="field">
+          <label>Дата</label>
+          <input id="jDate" type="date">
+        </div>
+        <div class="field">
+          <label>Время</label>
+          <input id="jTime" type="time">
+        </div>
+      </div>
+      <div class="carbs-row">
+        <div class="field">
+          <label>ХЕ съеденного</label>
+          <input id="jXe" type="text" inputmode="decimal" placeholder="напр., 4,5">
+        </div>
+        <div class="field">
+          <label>Инсулин, ед</label>
+          <input id="jIns" type="text" inputmode="decimal" placeholder="напр., 4,2">
+        </div>
+      </div>
+      <div class="field" style="margin-top:6px">
+        <label>Что съедено / заметка</label>
+        <input id="jNote" type="text" placeholder="напр., гречка 150 г, котлета, хлеб">
+      </div>
+      <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
+    </div>
+
+    <!-- ключ сервера -->
+    <div class="card white">
+      <div class="card-title">🔑 Ключ сервера</div>
+      <div class="field">
+        <label>api-secret — нужен, чтобы записывать на сервер</label>
+        <input id="jApiSecret" type="password" placeholder="ввести один раз, хранится в телефоне">
+      </div>
+      <div class="note">Ключ хранится только в телефоне. Записи можно делать задним числом — укажите нужную дату и время. Если запись не принята сервером, она сохранится в телефоне с пометкой «⏳ не отправлено» и уйдёт автоматически при следующем открытии журнала.</div>
+    </div>
+
+    <!-- список записей -->
+    <div class="card white">
+      <div class="card-title"><span>📜 Записи</span> <button class="meal-clear" id="jReloadBtn" onclick="loadJournal(true)" title="Обновить">🔄</button></div>
+      <div id="jList"><div class="note">загрузка…</div></div>
+    </div>
   </div>
 
   <!-- ================= ВКЛАДКА НАСТРОЙКИ ================= -->
@@ -1042,10 +1115,11 @@
 
   // ================= ВКЛАДКИ =================
   function switchTab(name) {
-    ['calc', 'food', 'settings'].forEach(function (n) {
+    ['calc', 'food', 'journal', 'settings'].forEach(function (n) {
       document.getElementById(n + 'View').classList.toggle('active', name === n);
       document.getElementById('tab' + n.charAt(0).toUpperCase() + n.slice(1)).classList.toggle('active', name === n);
     });
+    if (name === 'journal') loadJournal();
   }
 
   // ================= КАЛЬКУЛЯТОР =================
@@ -1838,6 +1912,227 @@
     document.getElementById('trendBanner').classList.add('hidden');
   }
 
+  // ================= ЖУРНАЛ: ПРИЁМЫ ПИЩИ И ИНСУЛИН =================
+  var J_DEVICE = 'DiabetesCalculator';
+
+  function jSecret() { return getVal('jApiSecret').trim(); }
+
+  // Nightscout принимает api-secret в заголовке (только латиница).
+  // Если ключ набран кириллицей/символами — отправляем его SHA-1-хэш.
+  function jSecretHeader() {
+    var s = jSecret();
+    if (!s) return Promise.resolve('');
+    var nonLatin = false;
+    for (var i = 0; i < s.length; i++) {
+      if (s.charCodeAt(i) > 255) { nonLatin = true; break; }
+    }
+    if (!nonLatin) return Promise.resolve(s);
+    if (typeof crypto === 'undefined' || !crypto.subtle) return Promise.resolve('');
+    return crypto.subtle.digest('SHA-1', new TextEncoder().encode(s))
+      .then(function (buf) {
+        return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+          return ('0' + b.toString(16)).slice(-2);
+        }).join('');
+      });
+  }
+
+  // ISO-строка из полей дата+время; null, если дата не выбрана
+  function jIso() {
+    var d = getVal('jDate'), t = getVal('jTime') || '00:00';
+    if (!d) return null;
+    var p = d.split('-'), tm = t.split(':');
+    var dt = new Date(+p[0], +p[1] - 1, +p[2], +tm[0], +tm[1]);
+    return isNaN(dt.getTime()) ? null : dt.toISOString();
+  }
+
+  function jBadge(v, unit, cls) {
+    if (!v) return '';
+    return '<span class="j-badge ' + cls + '">' + fmt(v) + ' ' + unit + '</span>';
+  }
+
+  function jDayLabel(d) {
+    var now = new Date(); now.setHours(0, 0, 0, 0);
+    var day = new Date(d); day.setHours(0, 0, 0, 0);
+    var diff = Math.round((now - day) / 86400000);
+    if (diff === 0) return 'Сегодня';
+    if (diff === 1) return 'Вчера';
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(day.getDate()) + '.' + p(day.getMonth() + 1) + '.' + day.getFullYear();
+  }
+
+  function saveJournalEntry() {
+    var iso = jIso();
+    if (!iso) { alert('Укажите дату записи.'); return; }
+    var xe = parseNum(getVal('jXe')) || 0;
+    var ins = parseNum(getVal('jIns')) || 0;
+    var note = getVal('jNote').trim();
+    if (xe <= 0 && ins <= 0) {
+      alert('Укажите хотя бы что-то одно: ХЕ или дозу инсулина.');
+      return;
+    }
+    if (!jSecret()) {
+      alert('Введите ключ сервера (api-secret) — без него Nightscout не разрешает запись.');
+      return;
+    }
+    // ХЕ в граммы углеводов для Nightscout (в treatments хранятся граммы)
+    var perXe = parseNum(getVal('perXe')) || 12;
+    var rec = {
+      enteredBy: J_DEVICE,
+      created_at: iso,
+      eventType: xe > 0 && ins > 0 ? 'Meal Bolus' : (xe > 0 ? 'Carb Correction' : 'Bolus')
+    };
+    if (xe > 0) rec.carbs = Math.round(xe * perXe * 10) / 10;
+    if (ins > 0) rec.insulin = ins;
+    if (note) rec.notes = (xe > 0 ? 'ХЕ ' + fmt(xe) + '. ' : '') + note;
+    else if (xe > 0) rec.notes = 'ХЕ ' + fmt(xe);
+    var btn = document.querySelector('.j-save');
+    btn.disabled = true; btn.textContent = 'записываю…';
+    jSecretHeader().then(function (header) {
+      if (!header) throw new Error('не удалось подготовить ключ');
+      return fetch(NS_URL + '/api/v1/treatments.json', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'api-secret': header },
+        body: JSON.stringify(rec)
+      });
+    })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .catch(function () {
+      // сервер недоступен или блокирует запись из браузера — храним в телефоне
+      var q = jQueue(); q.push({ rec: rec }); jQueueSave(q);
+    })
+    .then(function () {
+      setVal('jXe', ''); setVal('jIns', ''); setVal('jNote', '');
+      // вернуть дату/время на «сейчас» для следующей записи
+      var now = new Date();
+      setVal('jTime', (now.getHours() < 10 ? '0' : '') + now.getHours() + ':' +
+                      (now.getMinutes() < 10 ? '0' : '') + now.getMinutes());
+      loadJournal();
+    })
+    .then(function () { btn.disabled = false; btn.textContent = '✓ Записать'; });
+  }
+
+  // ---- локальная очередь: записи, которые сервер пока не принял ----
+  function jQueue() {
+    try { return JSON.parse(localStorage.getItem('journalQueue')) || []; }
+    catch (e) { return []; }
+  }
+  function jQueueSave(q) {
+    try { localStorage.setItem('journalQueue', JSON.stringify(q)); } catch (e) {}
+  }
+
+  // попытаться отправить накопленные записи (по одной, до первой неудачи)
+  function flushJournalQueue() {
+    var q = jQueue();
+    if (!q.length) return Promise.resolve();
+    return jSecretHeader().then(function (header) {
+      if (!header) return 0;
+      var sent = 0;
+      function next() {
+        if (sent >= q.length) return Promise.resolve(true);
+        return fetch(NS_URL + '/api/v1/treatments.json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'api-secret': header },
+          body: JSON.stringify(q[sent].rec)
+        }).then(function (r) {
+          if (!r.ok) return false;
+          sent++;
+          return next();
+        });
+      }
+      return next().then(function (ok) {
+        if (sent > 0) { q.splice(0, sent); jQueueSave(q); }
+        return ok;
+      });
+    }).catch(function () { return false; });
+  }
+
+  function loadJournal(manual) {
+    var list = document.getElementById('jList');
+    if (manual) list.innerHTML = '<div class="note">загрузка…</div>';
+    // сначала пытаемся отправить накопленное, потом читаем сервер
+    flushJournalQueue().then(function () {
+      return fetch(NS_URL + '/api/v1/treatments.json?count=300')
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          var mine = (data || []).filter(function (t) {
+            return t && t.enteredBy === J_DEVICE;
+          });
+          // неподтверждённые сервером записи из телефона — в общий список
+          jQueue().forEach(function (item) {
+            var t = item.rec;
+            mine.push({
+              enteredBy: J_DEVICE, created_at: t.created_at,
+              carbs: t.carbs, insulin: t.insulin, notes: t.notes,
+              _local: true
+            });
+          });
+          mine.sort(function (a, b) {
+            return new Date(b.created_at) - new Date(a.created_at);
+          });
+          if (!mine.length) {
+            list.innerHTML = '<div class="note">Записей пока нет. Заполните форму выше и нажмите «Записать».</div>';
+            return;
+          }
+          var html = '', lastDay = '';
+          mine.forEach(function (t) {
+            var d = new Date(t.created_at);
+            var day = d.toDateString();
+            if (day !== lastDay) {
+              lastDay = day;
+              html += '<div class="j-day">' + jDayLabel(d) + '</div>';
+            }
+            function p(n) { return (n < 10 ? '0' : '') + n; }
+            var xe = t.carbs ? t.carbs / (parseNum(getVal('perXe')) || 12) : 0;
+            html += '<div class="j-entry">' +
+                    '<span class="j-time">' + p(d.getHours()) + ':' + p(d.getMinutes()) + '</span>' +
+                    jBadge(xe, 'ХЕ', 'j-carb') +
+                    jBadge(t.insulin, 'ед', 'j-ins') +
+                    (t._local ? '<span class="j-badge j-queue">⏳ не отправлено</span>' : '') +
+                    '<span class="j-note">' + (t.notes || '') + '</span>' +
+                    '<button class="j-del" onclick="deleteJournalEntry(\'' + (t._local ? 'local:' : '') + encodeURIComponent(t.created_at) + '\')" title="Удалить">🗑</button>' +
+                    '</div>';
+          });
+          list.innerHTML = html;
+        });
+    })
+    .catch(function () {
+      list.innerHTML = '<div class="note">Не удалось загрузить записи — сервер недоступен.</div>';
+    });
+  }
+
+  function deleteJournalEntry(ref) {
+    if (!confirm('Удалить эту запись?')) return;
+    // локальная (ещё не отправленная) запись — удаляем прямо из очереди
+    if (ref.indexOf('local:') === 0) {
+      var created = decodeURIComponent(ref.slice(6));
+      var q = jQueue().filter(function (item) { return item.rec.created_at !== created; });
+      jQueueSave(q);
+      loadJournal();
+      return;
+    }
+    if (!jSecret()) {
+      alert('Для удаления введите ключ сервера (api-secret).');
+      return;
+    }
+    jSecretHeader().then(function (header) {
+      if (!header) throw new Error('не удалось подготовить ключ');
+      return fetch(NS_URL + '/api/v1/treatments/' + ref, {
+        method: 'DELETE',
+        headers: { 'api-secret': header }
+      });
+    })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      loadJournal();
+    })
+    .catch(function (e) {
+      alert('Не удалось удалить: ' + e.message);
+    });
+  }
+
   // ================= СИНХРОНИЗАЦИЯ НАСТРОЕК =================
   var SYNC_DEVICE = 'DiabetesCalculator';
 
@@ -2075,6 +2370,17 @@
   checkServerSettings(false);
   }
   lastSavedSettings = snapshotSettings(); // точка отсчёта истории изменений
+  // ---- журнал: дата/время «сейчас», ключ общий с настройками ----
+  (function () {
+    var now = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    setVal('jDate', now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate()));
+    setVal('jTime', p(now.getHours()) + ':' + p(now.getMinutes()));
+    try { setVal('jApiSecret', localStorage.getItem('apiSecret') || ''); } catch (e) {}
+    document.getElementById('jApiSecret').addEventListener('input', function () {
+      try { localStorage.setItem('apiSecret', getVal('jApiSecret')); } catch (e) {}
+    });
+  })();
   // Обновляем сахар каждые 2 минуты
   setInterval(refreshBg, 2 * 60 * 1000);
   // При смене временного интервала «Инсулина на 1 ХЕ» пересчитываем сами
