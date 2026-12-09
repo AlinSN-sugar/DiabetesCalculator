@@ -529,14 +529,18 @@
       <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
     </div>
 
-    <!-- ключ сервера -->
+    <!-- хранилище GitHub -->
     <div class="card white">
-      <div class="card-title">🔑 Ключ сервера</div>
+      <div class="card-title">🔑 GitHub-хранилище</div>
       <div class="field">
-        <label>api-secret — нужен, чтобы записывать на сервер</label>
-        <input id="jApiSecret" type="password" placeholder="ввести один раз, хранится в телефоне">
+        <label>Приватный репозиторий</label>
+        <input id="ghRepo" type="text" placeholder="AlinSN-sugar/journal-data">
       </div>
-      <div class="note">Ключ хранится только в телефоне. Записи можно делать задним числом — укажите нужную дату и время. Если запись не принята сервером, она сохранится в телефоне с пометкой «⏳ не отправлено» и уйдёт автоматически при следующем открытии журнала.</div>
+      <div class="field">
+        <label>Токен (Contents: Read and write)</label>
+        <input id="ghToken" type="password" placeholder="github_pat_…">
+      </div>
+      <div class="note">Токен: на GitHub → Settings → Developer settings → Personal access tokens → Fine-grained → доступ только к репозиторию журнала, право «Contents: Read and write». Токен хранится только в этом телефоне. Записи можно делать задним числом — укажите нужную дату и время. Если запись не принята, она сохранится в телефоне с пометкой «⏳ не отправлено» и уйдёт автоматически.</div>
     </div>
 
     <!-- список записей -->
@@ -1912,27 +1916,69 @@
     document.getElementById('trendBanner').classList.add('hidden');
   }
 
-  // ================= ЖУРНАЛ: ПРИЁМЫ ПИЩИ И ИНСУЛИН =================
-  var J_DEVICE = 'DiabetesCalculator';
+  // ================= ЖУРНАЛ: ПРИЁМЫ ПИЩИ И ИНСУЛИН (GitHub) =================
+  // Записи хранятся в файле journal.json приватного репозитория.
+  // Чтение и запись — через GitHub API с персональным токеном.
 
-  function jSecret() { return getVal('jApiSecret').trim(); }
+  function ghRepo() {
+    var v = getVal('ghRepo').trim();
+    return v || 'AlinSN-sugar/journal-data';
+  }
+  function ghToken() { return getVal('ghToken').trim(); }
+  function ghApi() {
+    return 'https://api.github.com/repos/' + ghRepo() + '/contents/journal.json';
+  }
+  function ghHeaders(post) {
+    var h = { 'Authorization': 'Bearer ' + ghToken(), 'Accept': 'application/vnd.github+json' };
+    if (post) h['Content-Type'] = 'application/json';
+    return h;
+  }
 
-  // Nightscout принимает api-secret в заголовке (только латиница).
-  // Если ключ набран кириллицей/символами — отправляем его SHA-1-хэш.
-  function jSecretHeader() {
-    var s = jSecret();
-    if (!s) return Promise.resolve('');
-    var nonLatin = false;
-    for (var i = 0; i < s.length; i++) {
-      if (s.charCodeAt(i) > 255) { nonLatin = true; break; }
-    }
-    if (!nonLatin) return Promise.resolve(s);
-    if (typeof crypto === 'undefined' || !crypto.subtle) return Promise.resolve('');
-    return crypto.subtle.digest('SHA-1', new TextEncoder().encode(s))
-      .then(function (buf) {
-        return Array.prototype.map.call(new Uint8Array(buf), function (b) {
-          return ('0' + b.toString(16)).slice(-2);
-        }).join('');
+  // base64 ↔ UTF-8 (в заметках бывает кириллица)
+  function b64ToUtf8(b64) {
+    var bin = atob((b64 || '').replace(/\s/g, ''));
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new TextDecoder('utf-8').decode(arr);
+  }
+  function utf8ToB64(s) {
+    var bytes = new TextEncoder().encode(s);
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  // читать journal.json → { entries: [...], sha: '…' | null }
+  function ghLoad() {
+    return fetch(ghApi(), { headers: ghHeaders(false) })
+      .then(function (r) {
+        if (r.status === 404) return { content: null, sha: null };
+        if (r.status === 401) throw new Error('токен отклонён (401) — проверьте токен');
+        if (r.status === 403) throw new Error('доступ запрещён (403) — токену нужно право «Contents: Read and write»');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (data) {
+        if (!data.sha) return { entries: [], sha: null };
+        var json = {};
+        try { json = JSON.parse(b64ToUtf8(data.content)); } catch (e) {}
+        return { entries: json.entries || [], sha: data.sha };
+      });
+  }
+
+  // записать journal.json целиком (нужен sha текущей версии файла)
+  function ghSave(entries, sha) {
+    var body = {
+      message: 'журнал: ' + entries.length + ' зап.',
+      content: utf8ToB64(JSON.stringify({ entries: entries }))
+    };
+    if (sha) body.sha = sha;
+    return fetch(ghApi(), { method: 'PUT', headers: ghHeaders(true), body: JSON.stringify(body) })
+      .then(function (r) {
+        if (r.status === 401) throw new Error('токен отклонён (401) — проверьте токен');
+        if (r.status === 403) throw new Error('нет права записи (403) — токену нужно «Contents: Read and write»');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
       });
   }
 
@@ -1970,51 +2016,40 @@
       alert('Укажите хотя бы что-то одно: ХЕ или дозу инсулина.');
       return;
     }
-    if (!jSecret()) {
-      alert('Введите ключ сервера (api-secret) — без него Nightscout не разрешает запись.');
+    if (!ghToken()) {
+      alert('Введите токен GitHub — без него нельзя записывать в хранилище.');
       return;
     }
-    // ХЕ в граммы углеводов для Nightscout (в treatments хранятся граммы)
-    var perXe = parseNum(getVal('perXe')) || 12;
-    var rec = {
-      enteredBy: J_DEVICE,
+    var entry = {
+      id: 'j' + Date.now(),
       created_at: iso,
-      eventType: xe > 0 && ins > 0 ? 'Meal Bolus' : (xe > 0 ? 'Carb Correction' : 'Bolus')
+      xe: xe > 0 ? xe : null,
+      ins: ins > 0 ? ins : null,
+      note: note
     };
-    if (xe > 0) rec.carbs = Math.round(xe * perXe * 10) / 10;
-    if (ins > 0) rec.insulin = ins;
-    if (note) rec.notes = (xe > 0 ? 'ХЕ ' + fmt(xe) + '. ' : '') + note;
-    else if (xe > 0) rec.notes = 'ХЕ ' + fmt(xe);
     var btn = document.querySelector('.j-save');
     btn.disabled = true; btn.textContent = 'записываю…';
-    jSecretHeader().then(function (header) {
-      if (!header) throw new Error('не удалось подготовить ключ');
-      return fetch(NS_URL + '/api/v1/treatments.json', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'api-secret': header },
-        body: JSON.stringify(rec)
-      });
-    })
-    .then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    })
-    .catch(function () {
-      // сервер недоступен или блокирует запись из браузера — храним в телефоне
-      var q = jQueue(); q.push({ rec: rec }); jQueueSave(q);
-    })
-    .then(function () {
-      setVal('jXe', ''); setVal('jIns', ''); setVal('jNote', '');
-      // вернуть дату/время на «сейчас» для следующей записи
-      var now = new Date();
-      setVal('jTime', (now.getHours() < 10 ? '0' : '') + now.getHours() + ':' +
-                      (now.getMinutes() < 10 ? '0' : '') + now.getMinutes());
-      loadJournal();
-    })
-    .then(function () { btn.disabled = false; btn.textContent = '✓ Записать'; });
+    ghLoad()
+      .then(function (data) {
+        data.entries.push(entry);
+        return ghSave(data.entries, data.sha);
+      })
+      .catch(function () {
+        // GitHub недоступен или токен не принят — запись остаётся в телефоне
+        var q = jQueue(); q.push({ rec: entry }); jQueueSave(q);
+      })
+      .then(function () {
+        setVal('jXe', ''); setVal('jIns', ''); setVal('jNote', '');
+        // вернуть дату/время на «сейчас» для следующей записи
+        var now = new Date();
+        setVal('jTime', (now.getHours() < 10 ? '0' : '') + now.getHours() + ':' +
+                        (now.getMinutes() < 10 ? '0' : '') + now.getMinutes());
+        loadJournal();
+      })
+      .then(function () { btn.disabled = false; btn.textContent = '✓ Записать'; });
   }
 
-  // ---- локальная очередь: записи, которые сервер пока не принял ----
+  // ---- локальная очередь: записи, которые GitHub пока не принял ----
   function jQueue() {
     try { return JSON.parse(localStorage.getItem('journalQueue')) || []; }
     catch (e) { return []; }
@@ -2023,83 +2058,70 @@
     try { localStorage.setItem('journalQueue', JSON.stringify(q)); } catch (e) {}
   }
 
-  // попытаться отправить накопленные записи (по одной, до первой неудачи)
+  // отправить накопленные записи одним обновлением файла
   function flushJournalQueue() {
     var q = jQueue();
     if (!q.length) return Promise.resolve();
-    return jSecretHeader().then(function (header) {
-      if (!header) return 0;
-      var sent = 0;
-      function next() {
-        if (sent >= q.length) return Promise.resolve(true);
-        return fetch(NS_URL + '/api/v1/treatments.json', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'api-secret': header },
-          body: JSON.stringify(q[sent].rec)
-        }).then(function (r) {
-          if (!r.ok) return false;
-          sent++;
-          return next();
+    return ghLoad()
+      .then(function (data) {
+        var ids = {};
+        data.entries.forEach(function (e) { ids[e.id] = true; });
+        q.forEach(function (item) {
+          if (!ids[item.rec.id]) data.entries.push(item.rec);
         });
-      }
-      return next().then(function (ok) {
-        if (sent > 0) { q.splice(0, sent); jQueueSave(q); }
-        return ok;
-      });
-    }).catch(function () { return false; });
+        return ghSave(data.entries, data.sha).then(function () {
+          jQueueSave([]); // всё отправлено
+          return true;
+        });
+      })
+      .catch(function () { return false; });
   }
 
   function loadJournal(manual) {
     var list = document.getElementById('jList');
+    if (!ghToken()) {
+      list.innerHTML = '<div class="note">Введите репозиторий и токен GitHub выше — и записи появятся здесь.</div>';
+      return;
+    }
     if (manual) list.innerHTML = '<div class="note">загрузка…</div>';
-    // сначала пытаемся отправить накопленное, потом читаем сервер
+    // сначала пытаемся отправить накопленное, потом читаем хранилище
     flushJournalQueue().then(function () {
-      return fetch(NS_URL + '/api/v1/treatments.json?count=300')
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          var mine = (data || []).filter(function (t) {
-            return t && t.enteredBy === J_DEVICE;
-          });
-          // неподтверждённые сервером записи из телефона — в общий список
-          jQueue().forEach(function (item) {
-            var t = item.rec;
-            mine.push({
-              enteredBy: J_DEVICE, created_at: t.created_at,
-              carbs: t.carbs, insulin: t.insulin, notes: t.notes,
-              _local: true
-            });
-          });
-          mine.sort(function (a, b) {
-            return new Date(b.created_at) - new Date(a.created_at);
-          });
-          if (!mine.length) {
-            list.innerHTML = '<div class="note">Записей пока нет. Заполните форму выше и нажмите «Записать».</div>';
-            return;
-          }
-          var html = '', lastDay = '';
-          mine.forEach(function (t) {
-            var d = new Date(t.created_at);
-            var day = d.toDateString();
-            if (day !== lastDay) {
-              lastDay = day;
-              html += '<div class="j-day">' + jDayLabel(d) + '</div>';
-            }
-            function p(n) { return (n < 10 ? '0' : '') + n; }
-            var xe = t.carbs ? t.carbs / (parseNum(getVal('perXe')) || 12) : 0;
-            html += '<div class="j-entry">' +
-                    '<span class="j-time">' + p(d.getHours()) + ':' + p(d.getMinutes()) + '</span>' +
-                    jBadge(xe, 'ХЕ', 'j-carb') +
-                    jBadge(t.insulin, 'ед', 'j-ins') +
-                    (t._local ? '<span class="j-badge j-queue">⏳ не отправлено</span>' : '') +
-                    '<span class="j-note">' + (t.notes || '') + '</span>' +
-                    '<button class="j-del" onclick="deleteJournalEntry(\'' + (t._local ? 'local:' : '') + encodeURIComponent(t.created_at) + '\')" title="Удалить">🗑</button>' +
-                    '</div>';
-          });
-          list.innerHTML = html;
+      return ghLoad().then(function (data) {
+        var all = data.entries.slice();
+        // неподтверждённые записи из телефона — в общий список
+        jQueue().forEach(function (item) {
+          all.push(Object.assign({}, item.rec, { _local: true }));
         });
+        all.sort(function (a, b) {
+          return new Date(b.created_at) - new Date(a.created_at);
+        });
+        if (!all.length) {
+          list.innerHTML = '<div class="note">Записей пока нет. Заполните форму выше и нажмите «Записать».</div>';
+          return;
+        }
+        var html = '', lastDay = '';
+        all.forEach(function (t) {
+          var d = new Date(t.created_at);
+          var day = d.toDateString();
+          if (day !== lastDay) {
+            lastDay = day;
+            html += '<div class="j-day">' + jDayLabel(d) + '</div>';
+          }
+          function p(n) { return (n < 10 ? '0' : '') + n; }
+          html += '<div class="j-entry">' +
+                  '<span class="j-time">' + p(d.getHours()) + ':' + p(d.getMinutes()) + '</span>' +
+                  jBadge(t.xe, 'ХЕ', 'j-carb') +
+                  jBadge(t.ins, 'ед', 'j-ins') +
+                  (t._local ? '<span class="j-badge j-queue">⏳ не отправлено</span>' : '') +
+                  '<span class="j-note">' + (t.note || '') + '</span>' +
+                  '<button class="j-del" onclick="deleteJournalEntry(\'' + (t._local ? 'local:' : '') + encodeURIComponent(t.id) + '\')" title="Удалить">🗑</button>' +
+                  '</div>';
+        });
+        list.innerHTML = html;
+      });
     })
-    .catch(function () {
-      list.innerHTML = '<div class="note">Не удалось загрузить записи — сервер недоступен.</div>';
+    .catch(function (e) {
+      list.innerHTML = '<div class="note">Не удалось загрузить журнал: ' + (e && e.message ? e.message : 'нет связи') + '.</div>';
     });
   }
 
@@ -2107,30 +2129,25 @@
     if (!confirm('Удалить эту запись?')) return;
     // локальная (ещё не отправленная) запись — удаляем прямо из очереди
     if (ref.indexOf('local:') === 0) {
-      var created = decodeURIComponent(ref.slice(6));
-      var q = jQueue().filter(function (item) { return item.rec.created_at !== created; });
-      jQueueSave(q);
+      var id = decodeURIComponent(ref.slice(6));
+      jQueueSave(jQueue().filter(function (item) { return item.rec.id !== id; }));
       loadJournal();
       return;
     }
-    if (!jSecret()) {
-      alert('Для удаления введите ключ сервера (api-secret).');
+    if (!ghToken()) {
+      alert('Введите токен GitHub.');
       return;
     }
-    jSecretHeader().then(function (header) {
-      if (!header) throw new Error('не удалось подготовить ключ');
-      return fetch(NS_URL + '/api/v1/treatments/' + ref, {
-        method: 'DELETE',
-        headers: { 'api-secret': header }
+    ghLoad()
+      .then(function (data) {
+        var left = data.entries.filter(function (e) { return e.id !== ref; });
+        if (left.length === data.entries.length) return null; // уже удалена
+        return ghSave(left, data.sha);
+      })
+      .then(function () { loadJournal(); })
+      .catch(function (e) {
+        alert('Не удалось удалить: ' + (e && e.message ? e.message : 'нет связи'));
       });
-    })
-    .then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      loadJournal();
-    })
-    .catch(function (e) {
-      alert('Не удалось удалить: ' + e.message);
-    });
   }
 
   // ================= СИНХРОНИЗАЦИЯ НАСТРОЕК =================
@@ -2370,15 +2387,19 @@
   checkServerSettings(false);
   }
   lastSavedSettings = snapshotSettings(); // точка отсчёта истории изменений
-  // ---- журнал: дата/время «сейчас», ключ общий с настройками ----
+  // ---- журнал: дата/время «сейчас», хранилище GitHub ----
   (function () {
     var now = new Date();
     function p(n) { return (n < 10 ? '0' : '') + n; }
     setVal('jDate', now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate()));
     setVal('jTime', p(now.getHours()) + ':' + p(now.getMinutes()));
-    try { setVal('jApiSecret', localStorage.getItem('apiSecret') || ''); } catch (e) {}
-    document.getElementById('jApiSecret').addEventListener('input', function () {
-      try { localStorage.setItem('apiSecret', getVal('jApiSecret')); } catch (e) {}
+    try { setVal('ghRepo', localStorage.getItem('ghRepo') || 'AlinSN-sugar/journal-data'); } catch (e) {}
+    try { setVal('ghToken', localStorage.getItem('ghToken') || ''); } catch (e) {}
+    document.getElementById('ghRepo').addEventListener('input', function () {
+      try { localStorage.setItem('ghRepo', getVal('ghRepo')); } catch (e) {}
+    });
+    document.getElementById('ghToken').addEventListener('input', function () {
+      try { localStorage.setItem('ghToken', getVal('ghToken')); } catch (e) {}
     });
   })();
   // Обновляем сахар каждые 2 минуты
