@@ -2037,6 +2037,12 @@
   recalc();
   refreshBg();
   // ---- синхронизация и защита ----
+  // false — карточка «☁ Синхронизация» скрыта и сервер не опрашивается
+  // (вернуть: поставить true и поднять версию кэша в sw.js)
+  var SYNC_ENABLED = false;
+  if (!SYNC_ENABLED) {
+    document.getElementById('syncCard').classList.add('hidden');
+  } else {
   // api-secret хранится только в этом телефоне
   try { setVal('apiSecret', localStorage.getItem('apiSecret') || ''); } catch (e) {}
   document.getElementById('apiSecret').addEventListener('input', function () {
@@ -2045,9 +2051,10 @@
   settingsLocked = localStorage.getItem('settingsLocked') === '1';
   document.getElementById('settingsView').classList.toggle('locked', settingsLocked);
   updateLockBtn();
-  lastSavedSettings = snapshotSettings(); // точка отсчёта истории изменений
   // проверить сервер: нет ли настроек новее применённых
   checkServerSettings(false);
+  }
+  lastSavedSettings = snapshotSettings(); // точка отсчёта истории изменений
   // Обновляем сахар каждые 2 минуты
   setInterval(refreshBg, 2 * 60 * 1000);
   // При смене временного интервала «Инсулина на 1 ХЕ» пересчитываем сами
