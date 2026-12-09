@@ -389,6 +389,14 @@
   .low-banner.crit { background: #FFF0EE; box-shadow: inset 0 0 0 1.5px rgba(255,59,48,.45); }
   .low-banner b.low-xe { font-size: 17px; color: #FF9500; }
   .low-banner.crit b.low-xe { color: #FF3B30; }
+  /* плашка «быстро снижается» — упреждающая, синяя */
+  .trend-banner {
+    background: rgba(0,122,255,.08);
+    box-shadow: inset 0 0 0 1.5px rgba(0,122,255,.4);
+    border-radius: 14px; padding: 10px 12px; margin-bottom: 14px;
+    font-size: 13px; line-height: 1.45; color: #000;
+  }
+  .trend-banner b.trend-xe { font-size: 17px; color: #007AFF; }
 </style>
 </head>
 <body>
@@ -411,6 +419,8 @@
     </div>
     <!-- плашка: низкий сахар → сколько ХЕ съесть -->
     <div class="low-banner hidden" id="lowBanner"></div>
+    <!-- плашка: быстрое снижение → профилактика -->
+    <div class="trend-banner hidden" id="trendBanner"></div>
     <!-- текущий сахар с Nightscout -->
     <div class="card white bg-card" id="bgCard">
       <div class="card-title bg-title">🩸 <span class="bg-title-val" id="bgTitleVal">—</span> <span class="bg-trend" id="bgTrend"></span><span class="bg-time" id="bgNote"></span><button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button></div>
@@ -1681,6 +1691,7 @@
           n.textContent = 'нет данных';
           document.getElementById('bgChart').classList.add('hidden');
           hideLowBanner();
+          hideTrendBanner();
           return;
         }
         var e = data[0];
@@ -1702,6 +1713,7 @@
         lastBgData = data;
         updateCorr(mmol);
         updateLowBanner(mmol);
+        updateTrendBanner(mmol, data);
         renderBgChart(data);
       })
       .catch(function () {
@@ -1711,6 +1723,7 @@
         n.textContent = 'нет связи';
         document.getElementById('bgChart').classList.add('hidden');
         hideLowBanner();
+        hideTrendBanner();
       });
   }
 
@@ -1752,6 +1765,58 @@
 
   function hideLowBanner() {
     document.getElementById('lowBanner').classList.add('hidden');
+  }
+
+  // ===== БЫСТРОЕ СНИЖЕНИЕ: упреждающее предупреждение =====
+  var TREND_WARN = 5.5;      // сахар достиг этого уровня…
+  var TREND_RATE = -0.06;    // …и падает быстрее, ммоль/мин (стрелка «↓»)
+  var TREND_MIN_PTS = 3;     // минимум точек за окно — защита от скачка
+  var TREND_WINDOW = 16;     // окно расчёта скорости, мин
+  var TREND_GOAL = 5.5;      // до какой цели считать профилактические ХЕ
+
+  // скорость изменения сахара, ммоль/мин (минус = падение); null — мало данных
+  function bgSlope(data) {
+    if (!data || !data.length) return null;
+    var newest = data[0].date, pts = [];
+    for (var i = 0; i < data.length; i++) {
+      if (data[i].sgv === undefined) continue;
+      if (newest - data[i].date <= TREND_WINDOW * 60000) pts.push(data[i]);
+    }
+    if (pts.length < TREND_MIN_PTS) return null;
+    var a = pts[pts.length - 1], b = pts[0]; // b — свежая, a — самая старая в окне
+    var mins = (b.date - a.date) / 60000;
+    if (mins < 5) return null;
+    return ((b.sgv - a.sgv) / MGDL_PER_MMOL) / mins;
+  }
+
+  function updateTrendBanner(mmol, data) {
+    var b = document.getElementById('trendBanner');
+    // ниже 4,0 работает гипо-плашка — дублировать не нужно
+    if (mmol >= TREND_WARN || mmol < HYPO_WARN) { b.classList.add('hidden'); return; }
+    var slope = bgSlope(data);
+    if (slope === null || slope > TREND_RATE) { b.classList.add('hidden'); return; }
+    var drop15 = Math.abs(slope) * 15;
+    // через сколько минут будет 4,0
+    var minsTo4 = Math.round((HYPO_WARN - mmol) / slope);
+    var forecast = mmol + slope * 30;
+    // профилактика: подняться до TREND_GOAL с учётом падения за 15 мин
+    var need = TREND_GOAL - (mmol + slope * 15);
+    var xe = need / raisePerXe();
+    xe = Math.max(1, Math.min(2, Math.ceil(xe * 2) / 2)); // 1–2 ХЕ, кратно 0,5
+    var grams = Math.round(xe * (parseNum(getVal('perXe')) || 12));
+    var html = '<b>📉 Сахар быстро снижается: ' + fmtBg(mmol) + '</b>' +
+               ' (−' + fmt(drop15) + ' за 15 мин)' +
+               '<br>При таком темпе через ~' + minsTo4 + ' мин будет ' +
+               fmtBg(HYPO_WARN) + ', через 30 мин ≈ <b>' + fmtBg(forecast) + '</b>.' +
+               '<br>Профилактика: съешьте ~<b class="trend-xe">' + fmt(xe) +
+               ' ХЕ</b> (' + grams + ' г медленных углеводов: хлеб, крекер)' +
+               ' и пересчитайте сахар через 15 минут.';
+    b.innerHTML = html;
+    b.classList.remove('hidden');
+  }
+
+  function hideTrendBanner() {
+    document.getElementById('trendBanner').classList.add('hidden');
   }
 
   // ================= СИНХРОНИЗАЦИЯ НАСТРОЕК =================
