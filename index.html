@@ -130,6 +130,17 @@
   .result .name { font-size: 11px; color: #8E8E93; margin-top: 1px; }
   .result .value { font-size: 24px; font-weight: 700; color: #000; margin-top: 2px; }
   .result .unit { font-size: 12px; color: #8E8E93; }
+  /* поля ввода внутри плиток (вкладка Журнал) */
+  .result .res-field {
+    width: 100%; border: none; background: transparent;
+    font-size: 24px; font-weight: 700; color: #000; margin-top: 2px; padding: 0;
+    font-family: inherit;
+  }
+  .result .res-field::placeholder { color: #C7C7CC; font-weight: 400; }
+  .result select.res-field {
+    font-size: 14px; font-weight: 600; margin-top: 9px;
+    -webkit-appearance: none; appearance: none;
+  }
   .result.empty::before { background: #D1D1D6; }
   .result.empty .value { color: #C7C7CC; }
   .note { font-size: 11.5px; color: #7c887d; margin-top: 10px; line-height: 1.4; }
@@ -534,24 +545,8 @@
     </div>
 
     <div class="card white">
-      <div class="card-title">🍽 Приём пищи</div>
-      <!-- перечень, прикреплённый с вкладки Продукты -->
-      <div id="jAttachBox" class="hidden">
-        <div class="j-attach-title">Из вкладки «Продукты»:</div>
-        <div class="meal-list" id="jAttachList"></div>
-        <div class="meal-total" style="display:flex">
-          <span>Всего углеводов:</span><span id="jAttachCarbs">0 г</span>
-        </div>
-        <button class="btn ghost" onclick="jDetachMeal()">✕ Убрать приём из записи</button>
-      </div>
-      <div class="note" id="jAttachHint">Перечень еды — на вкладке «🍽 Продукты»: соберите приём и нажмите «📖 Записать в журнал».</div>
-      <div class="carbs-row" style="margin-top:8px">
-        <div class="field">
-          <label>ХЕ съеденного</label>
-          <input id="jXe" type="text" inputmode="decimal" placeholder="авто или напр., 4,5">
-        </div>
-      </div>
-      <div class="note" id="jXeAuto" style="margin-top:4px"></div>
+      <div class="card-title"><span>🍽 Текущий приём пищи</span><button class="meal-clear hidden" id="jAttachClearBtn" onclick="jDetachMeal()" title="Убрать приём">🗑</button></div>
+      <div class="meal-dup" id="jMealDup">—</div>
       <div class="field" style="margin-top:6px">
         <label>Заметка (необязательно)</label>
         <input id="jNote" type="text" placeholder="напр., после спортзала, в гостях">
@@ -572,24 +567,31 @@
       </div>
     </div>
 
-    <div class="card white">
-      <div class="card-title">💉 Инсулин на снижение</div>
-      <div class="carbs-row">
-        <div class="field">
-          <label>Введено, ед</label>
-          <input id="jIns" type="text" inputmode="decimal" placeholder="напр., 4,2">
-        </div>
-        <div class="field">
-          <label>Режим введения</label>
-          <select id="jMode">
-            <option value="normal">обычный — сразу</option>
-            <option value="square">растянутый</option>
-            <option value="multiwave">комбинированный</option>
-          </select>
-        </div>
+    <div class="results">
+      <div class="result xe">
+        <div class="name">Хлебные единицы</div>
+        <input id="jXe" class="res-field" type="text" inputmode="decimal" placeholder="—">
+        <div class="unit">ХЕ</div>
       </div>
-      <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
+      <div class="result ins">
+        <div class="name">Инсулин введён</div>
+        <input id="jIns" class="res-field" type="text" inputmode="decimal" placeholder="—">
+        <div class="unit">ед</div>
+      </div>
+      <div class="result corr">
+        <div class="name">Режим введения</div>
+        <select id="jMode" class="res-field res-select">
+          <option value="normal">обычный</option>
+          <option value="square">растянутый</option>
+          <option value="multiwave">комбинир.</option>
+        </select>
+        <div class="unit">болюс</div>
+      </div>
     </div>
+
+    <div class="formula" id="jFormula">Введите углеводы, чтобы увидеть расчёт</div>
+
+    <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
 
     <!-- список записей -->
     <div class="card white">
@@ -2091,26 +2093,23 @@
     return jAttach.reduce(function (s, m) { return s + m.carbs * m.weight / 100; }, 0);
   }
 
+  // карточка «Текущий приём пищи» журнала — зеркало прикреплённого приёма из Продуктов
   function renderJAttach() {
-    var box = document.getElementById('jAttachBox');
-    var hint = document.getElementById('jAttachHint');
-    var has = jAttach.length > 0;
-    box.classList.toggle('hidden', !has);
-    hint.classList.toggle('hidden', has);
-    if (has) {
-      var list = document.getElementById('jAttachList');
-      list.innerHTML = '';
-      jAttach.forEach(function (m) {
-        var row = document.createElement('div');
-        row.className = 'meal-item';
-        var left = document.createElement('span');
-        left.textContent = m.name + ', ' + fmt(m.weight) + ' г';
-        var right = document.createElement('span');
-        right.textContent = fmt(m.carbs * m.weight / 100) + ' г';
-        row.appendChild(left); row.appendChild(right);
-        list.appendChild(row);
+    var md = document.getElementById('jMealDup');
+    document.getElementById('jAttachClearBtn').classList.toggle('hidden', !jAttach.length);
+    md.textContent = '';
+    if (jAttach.length) {
+      jAttach.forEach(function (m, i) {
+        if (i) md.appendChild(document.createElement('br'));
+        md.appendChild(document.createTextNode(
+          m.name + ', ' + fmt(m.weight) + ' г — ' + fmt(m.carbs * m.weight / 100) + ' г у/в'));
       });
-      document.getElementById('jAttachCarbs').textContent = fmt(jAttachCarbs()) + ' г';
+      var tot = document.createElement('div');
+      tot.className = 'm-total';
+      tot.textContent = 'Итого: ' + fmt(jAttachCarbs()) + ' г у/в';
+      md.appendChild(tot);
+    } else {
+      md.textContent = '—';
     }
     jAutoXe();
   }
@@ -2131,13 +2130,24 @@
     var has = total > 0;
     document.getElementById('jCarbsClearBtn').classList.toggle('hidden', !free);
     if (has) setVal('jXe', fmt(total / perXe));
-    var line = document.getElementById('jXeAuto');
+    // формула — как в Дневнике
+    var f = document.getElementById('jFormula');
+    if (!has) {
+      f.textContent = 'Введите углеводы, чтобы увидеть расчёт';
+      return;
+    }
     var parts = [];
-    if (jAttach.length) parts.push('из Продуктов ' + fmt(jAttachCarbs()) + ' г');
-    if (free) parts.push('свободный ввод ' + fmt(free.total) + ' г');
-    line.textContent = has
-      ? 'Итого ' + fmt(total) + ' г у/в → ' + fmt(total / perXe) + ' ХЕ (' + parts.join(' + ') + ')'
-      : '';
+    if (free) {
+      parts.push(fmt(free.carbs100) + ' г × ' + fmt(free.weight) + ' ÷ 100 = ' + fmt(free.total) + ' г');
+    }
+    if (jAttach.length) {
+      parts.push('приём из Продуктов: ' + fmt(jAttachCarbs()) + ' г');
+    }
+    var insPerXe = insPerXeNow();
+    var xe = total / perXe;
+    f.textContent = parts.join(';  ') + ';  ' +
+      fmt(total) + ' г ÷ ' + perXe + ' = ' + fmt(xe) + ' ХЕ;  ' +
+      fmt(xe) + ' ХЕ × ' + fmt(insPerXe) + ' = ' + fmt(xe * insPerXe) + ' ед (рекомендую)';
   }
 
   function jClearFree() {
@@ -2224,6 +2234,7 @@
         setVal('jXe', ''); setVal('jIns', ''); setVal('jNote', '');
         setVal('jCarbs', ''); setVal('jWeight', ''); setVal('jGi', '');
         setVal('jMode', 'normal');
+        document.getElementById('jFormula').textContent = 'Введите углеводы, чтобы увидеть расчёт';
         jDetachMeal();
         // вернуть дату/время на «сейчас» для следующей записи
         var now = new Date();
