@@ -510,8 +510,8 @@
     <!-- график: сахар, еда, инсулин, прогноз -->
     <div class="card white">
       <div class="card-title">📈 Сахар, еда и инсулин</div>
-      <svg id="jChart" width="100%" height="220"></svg>
-      <div class="note">🟠 приём пищи (внизу, высота — ХЕ) · 🔵 инсулин (высота — ед) · <span style="color:#007AFF">– –</span> прогноз · сплошная линия — факт с датчика</div>
+      <svg id="jChart" width="100%" height="170"></svg>
+      <div class="note">🟠 приём пищи · 🔵 инсулин · <span style="color:#FF3B30">– –</span> прогноз (пик помечен) · сплошная линия — факт</div>
     </div>
 
     <!-- форма новой записи: порядок карточек как в Дневнике -->
@@ -589,20 +589,6 @@
         </div>
       </div>
       <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
-    </div>
-
-    <!-- хранилище GitHub -->
-    <div class="card white">
-      <div class="card-title">🔑 GitHub-хранилище</div>
-      <div class="field">
-        <label>Приватный репозиторий</label>
-        <input id="ghRepo" type="text" placeholder="AlinSN-sugar/journal-data">
-      </div>
-      <div class="field">
-        <label>Токен (Contents: Read and write)</label>
-        <input id="ghToken" type="password" placeholder="github_pat_…">
-      </div>
-      <div class="note">Токен: на GitHub → Settings → Developer settings → Personal access tokens → Fine-grained → доступ только к репозиторию журнала, право «Contents: Read and write». Токен хранится только в этом телефоне. Записи можно делать задним числом — укажите нужную дату и время. Если запись не принята, она сохранится в телефоне с пометкой «⏳ не отправлено» и уйдёт автоматически.</div>
     </div>
 
     <!-- список записей -->
@@ -724,6 +710,19 @@
         </div>
       </div>
       <div class="note" id="sensorNote"></div>
+    </div>
+    <!-- хранилище журнала -->
+    <div class="card white" id="ghCard">
+      <div class="card-title">🔑 GitHub-хранилище журнала</div>
+      <div class="field">
+        <label>Приватный репозиторий</label>
+        <input id="ghRepo" type="text" placeholder="AlinSN-sugar/journal-data">
+      </div>
+      <div class="field">
+        <label>Токен (Contents: Read and write)</label>
+        <input id="ghToken" type="password" placeholder="github_pat_…">
+      </div>
+      <div class="note">Записи журнала хранятся в этом репозитории. Токен: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained → доступ только к репозиторию журнала, право «Contents: Read and write». Токен и репозиторий хранятся только в этом телефоне и не синхронизируются. Если запись не принята, она сохранится в телефоне с пометкой «⏳ не отправлено» и уйдёт автоматически.</div>
     </div>
     <div class="card white" id="syncCard">
       <div class="card-title">☁ Синхронизация</div>
@@ -2265,7 +2264,7 @@
   function loadJournal(manual) {
     var list = document.getElementById('jList');
     if (!ghToken()) {
-      list.innerHTML = '<div class="note">Введите репозиторий и токен GitHub выше — и записи появятся здесь.</div>';
+      list.innerHTML = '<div class="note">Введите репозиторий и токен GitHub в Настройках — и записи появятся здесь.</div>';
       return;
     }
     if (manual) list.innerHTML = '<div class="note">загрузка…</div>';
@@ -2417,15 +2416,19 @@
     });
     var t1 = now + (forecasts.length ? J_FC_HOURS * 3600 * 1000 : 0);
     var span = Math.max(t1 - t0, 60000);
-    var padL = 20, padR = 6, padT = 4, padB = 30;
+    var padL = 20, padR = 6, padT = 3, padB = 30;
     function X(t) { return padL + (t - t0) / span * (W - padL - padR); }
-    // вертикальная шкала: факт + прогнозы + уровни 4 и 10
+    // вертикальная шкала — как в Дневнике: окно центрировано на текущем сахаре, минимум ±7
     var vals = pts.map(function (e) { return e.sgv / MGDL_PER_MMOL; });
     forecasts.forEach(function (c) { c.forEach(function (p) { vals.push(p.mmol); }); });
-    var yLo = Math.max(0, Math.min.apply(null, vals.concat([4])) - 1);
-    var yHi = Math.max.apply(null, vals.concat([10])) + 1;
+    var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
+    var dMin = Math.min.apply(null, vals.concat([4]));
+    var dMax = Math.max.apply(null, vals.concat([10]));
+    var half = Math.max((dMax - dMin) / 2 + 2, 7);
+    var yLo = Math.max(0, mmolLast - half);
+    var yHi = mmolLast + half;
     function Y(mmol) { return H - padB - (mmol - yLo) / (yHi - yLo) * (H - padT - padB); }
-    // уровни 4 и 10 + цель
+    // целевые уровни 4 и 10 — как в Дневнике
     [4, 10].forEach(function (m) {
       if (m < yLo || m > yHi) return;
       svg.appendChild(bgChartEl('line',
@@ -2434,25 +2437,66 @@
       lbl.textContent = m;
       svg.appendChild(lbl);
     });
+    // цель сахара: сплошная зелёная линия с цифрой
     var tgt = parseNum(getVal('target'));
     if (tgt !== null && tgt >= yLo && tgt <= yHi) {
       svg.appendChild(bgChartEl('line',
         { x1: padL, y1: Y(tgt), x2: W - padR, y2: Y(tgt), 'class': 'bg-target-line' }));
+      var tl = bgChartEl('text', { x: 2, y: Y(tgt) + 3, 'class': 'bg-target-num' });
+      tl.textContent = fmt(tgt);
+      svg.appendChild(tl);
     }
-    // факт
+    // шкала времени — как в Дневнике: начало, «сейчас», конец
+    if (forecasts.length) {
+      [[t0, 'start'], [now, 'middle'], [t1, 'end']].forEach(function (p, i) {
+        var lbl = bgChartEl('text',
+          { x: X(p[0]), y: H - 2, 'class': 'bg-axis', 'text-anchor': p[1] });
+        lbl.textContent = i === 1 ? 'сейчас' : fmtClock(new Date(p[0]));
+        svg.appendChild(lbl);
+      });
+    } else {
+      [0, 0.5, 1].forEach(function (f, i) {
+        var lbl = bgChartEl('text',
+          { x: X(t0 + f * span), y: H - 2, 'class': 'bg-axis',
+            'text-anchor': i === 0 ? 'start' : (i === 2 ? 'end' : 'middle') });
+        lbl.textContent = i === 2 ? 'сейчас' : fmtClock(new Date(t0 + f * span));
+        svg.appendChild(lbl);
+      });
+    }
+    // факт — цвет по текущему сахару, как в Дневнике
+    var mmolClamp = function (e) { return Math.min(Math.max(e.sgv / MGDL_PER_MMOL, 1), 35); };
     var fp = bgChartEl('polyline', {
-      points: pts.map(function (e) { return X(e.date) + ',' + Y(e.sgv / MGDL_PER_MMOL); }).join(' '),
-      fill: 'none', stroke: '#34C759', 'stroke-width': 2.5, 'stroke-linecap': 'round'
+      points: pts.map(function (e) { return X(e.date).toFixed(1) + ',' + Y(mmolClamp(e)).toFixed(1); }).join(' '),
+      fill: 'none', 'stroke-width': 2, 'stroke-linecap': 'round'
     });
+    if (mmolLast > BG_HIGH) fp.setAttribute('stroke', '#FF9500');
+    else if (mmolLast < BG_LOW) fp.setAttribute('stroke', '#FF3B30');
+    else fp.setAttribute('stroke', '#248A3D');
     svg.appendChild(fp);
-    // прогноз — синий пунктир
-    forecasts.forEach(function (c) {
+    // прогноз — тот же красный пунктир, что в Дневнике
+    forecasts.forEach(function (c, ci) {
       svg.appendChild(bgChartEl('polyline', {
-        points: c.map(function (p) { return X(p.t) + ',' + Y(p.mmol); }).join(' '),
-        fill: 'none', stroke: '#007AFF', 'stroke-width': 2, 'stroke-dasharray': '5 4'
+        points: c.map(function (p) { return X(p.t).toFixed(1) + ',' + Y(p.mmol).toFixed(1); }).join(' '),
+        'class': 'bg-forecast'
       }));
+      // пик прогноза — только у самой свежей записи, чтобы не засорять
+      if (ci === forecasts.length - 1) {
+        var pk = c.reduce(function (a, b) { return b.mmol > a.mmol ? b : a; }, c[0]);
+        if (pk.mmol > c[0].mmol + 0.3) {
+          var px = X(pk.t), py = Y(pk.mmol);
+          svg.appendChild(bgChartEl('line',
+            { x1: px, y1: py, x2: px, y2: H - padB, 'class': 'bg-fc-peak-line' }));
+          svg.appendChild(bgChartEl('circle',
+            { cx: px, cy: py, r: 2.5, 'class': 'bg-fc-peak' }));
+          var vt = bgChartEl('text',
+            { x: px, y: py < 14 ? py + 13 : py - 4, 'class': 'bg-fc-peak-txt',
+              'text-anchor': 'middle' });
+          vt.textContent = fmt(pk.mmol);
+          svg.appendChild(vt);
+        }
+      }
     });
-    // маркеры записей: ХЕ и инсулин в нижней полосе
+    // маркеры записей: ХЕ и инсулин в нижней полосе (особенность журнала)
     var axisY = H - 14;
     svg.appendChild(bgChartEl('line',
       { x1: padL, y1: axisY, x2: W - padR, y2: axisY, stroke: '#E5E5EA', 'stroke-width': 1 }));
@@ -2479,14 +2523,6 @@
         svg.appendChild(it);
       }
     });
-    // подписи времени: каждые 2 часа + «сейчас»
-    var hStep = 2 * 3600 * 1000;
-    var firstTick = Math.ceil(t0 / hStep) * hStep;
-    for (var tt = firstTick; tt <= t1; tt += hStep) {
-      var lbl2 = bgChartEl('text', { x: X(tt), y: H - 2, 'class': 'bg-axis', 'text-anchor': 'middle' });
-      lbl2.textContent = fmtClock(new Date(tt));
-      svg.appendChild(lbl2);
-    }
   }
 
   // ================= СИНХРОНИЗАЦИЯ НАСТРОЕК =================
