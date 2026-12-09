@@ -417,6 +417,7 @@
   .j-carb { background: rgba(255,149,0,.15); color: #C93400; }
   .j-ins { background: rgba(0,122,255,.13); color: #0071E3; }
   .j-queue { background: rgba(255,204,0,.18); color: #936F00; }
+  .j-attach-title { font-size: 13px; font-weight: 700; color: #248A3D; margin-bottom: 4px; }
   .j-note { flex: 1; min-width: 0; color: #3C3C43; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .j-del { border: none; background: none; font-size: 15px; cursor: pointer; padding: 4px; }
 </style>
@@ -522,29 +523,17 @@
           <input id="jIns" type="text" inputmode="decimal" placeholder="напр., 4,2">
         </div>
       </div>
-      <!-- что съедено: выбор продуктов, как на вкладке Продукты -->
-      <div class="search" style="margin-top:10px">
-        <input id="jSearch" type="text" placeholder="🔍 Поиск продукта...">
-      </div>
-      <div class="plist" id="jPlist" style="max-height:200px"></div>
-      <div class="card green selected-card hidden" id="jSelCard" style="margin-top:12px">
-        <div class="pname" id="jSelName">—</div>
-        <label id="jSelInfo">углеводов на 100 г</label>
-        <input id="jSelWeight" type="text" inputmode="decimal" placeholder="вес порции, грамм">
-        <div class="quick">
-          <button onclick="jSetWeight(50)">50 г</button>
-          <button onclick="jSetWeight(100)">100 г</button>
-          <button onclick="jSetWeight(150)">150 г</button>
-          <button onclick="jSetWeight(200)">200 г</button>
+      <!-- приём пищи, прикреплённый с вкладки Продукты -->
+      <div id="jAttachBox" class="hidden" style="margin-top:10px">
+        <div class="j-attach-title">🍽 Приём пищи (из Продуктов)</div>
+        <div class="meal-list" id="jAttachList"></div>
+        <div class="meal-total" style="display:flex">
+          <span>Всего углеводов:</span><span id="jAttachCarbs">0 г</span>
         </div>
-        <button class="btn primary" onclick="jAddToMeal()">➕ Добавить в запись</button>
+        <div class="note" id="jAttachXe" style="margin-top:4px"></div>
+        <button class="btn ghost" onclick="jDetachMeal()">✕ Убрать приём из записи</button>
       </div>
-      <div class="meal-list" id="jMealList"></div>
-      <div class="meal-total" id="jMealTotal" style="display:none">
-        <span>Всего углеводов:</span><span id="jMealCarbs">0 г</span>
-      </div>
-      <div class="note" id="jMealXe" style="margin-top:6px"></div>
-      <button class="btn ghost hidden" id="jMealClear" onclick="jClearMeal()">🗑 Очистить список</button>
+      <div class="note" id="jAttachHint">Перечень еды собирается на вкладке «🍽 Продукты»: найдите продукты, добавьте в приём пищи и нажмите «📖 Записать в журнал».</div>
       <div class="field" style="margin-top:6px">
         <label>Заметка (необязательно)</label>
         <input id="jNote" type="text" placeholder="напр., после спортзала, в гостях">
@@ -760,6 +749,9 @@
       <div class="note" id="mealXE" style="margin-top:6px"></div>
       <button class="btn primary" id="transferBtn" onclick="transferToCalc()" disabled>
         🧮 Перенести в калькулятор
+      </button>
+      <button class="btn ghost" id="toJournalBtn" onclick="mealToJournal()" disabled>
+        📖 Записать в журнал
       </button>
       <button class="btn ghost hidden" id="clearBtn" onclick="clearMeal()">🗑 Очистить список</button>
     </div>
@@ -1571,6 +1563,7 @@
     }
     document.getElementById('mealXE').textContent = mealText;
     document.getElementById('transferBtn').disabled = !has;
+    document.getElementById('toJournalBtn').disabled = !has;
     document.getElementById('clearBtn').classList.toggle('hidden', !has);
     updateMealDup();
   }
@@ -2012,6 +2005,19 @@
       });
   }
 
+  // изменить список с повтором: если файл успел измениться (409), читаем заново и пробуем ещё раз
+  function ghSaveRetry(change, attempts) {
+    attempts = attempts || 3;
+    return ghLoad().then(function (data) {
+      return ghSave(change(data.entries), data.sha).catch(function (e) {
+        if (String(e && e.message).indexOf('409') !== -1 && attempts > 1) {
+          return ghSaveRetry(change, attempts - 1);
+        }
+        throw e;
+      });
+    });
+  }
+
   // ISO-строка из полей дата+время; null, если дата не выбрана
   function jIso() {
     var d = getVal('jDate'), t = getVal('jTime') || '00:00';
@@ -2036,122 +2042,62 @@
     return p(day.getDate()) + '.' + p(day.getMonth() + 1) + '.' + day.getFullYear();
   }
 
-  // ---- «что съедено»: выбор продуктов, как на вкладке Продукты ----
-  var jMeal = load('jMeal', []);
-  var jSelected = null; // выбранный в поиске продукт
-  var jOpenCats = {};   // раскрытые группы в поиске журнала
+  // ---- приём пищи прикрепляется к записи журнала с вкладки «Продукты» ----
+  var jAttach = []; // копия списка «Приём пищи» на время записи
 
-  function renderJProducts() {
-    var query = getVal('jSearch').trim().toLowerCase();
-    var box = document.getElementById('jPlist');
-    box.innerHTML = '';
-    var groups = {};
-    allProducts().forEach(function (p) {
-      if (query && p.name.toLowerCase().indexOf(query) === -1) return;
-      (groups[p.cat] = groups[p.cat] || []).push(p);
-    });
-    CATEGORY_ORDER.forEach(function (cat) {
-      var items = groups[cat];
-      if (!items || !items.length) return;
-      var open = query ? true : !!jOpenCats[cat];
-      var header = document.createElement('div');
-      header.className = 'pcat';
-      header.textContent = (open ? '▾ ' : '▸ ') + cat;
-      header.onclick = function () {
-        jOpenCats[cat] = !jOpenCats[cat];
-        renderJProducts();
-      };
-      box.appendChild(header);
-      if (open) {
-        items.forEach(function (p) {
-          var row = document.createElement('div');
-          row.className = 'pitem' + (jSelected && jSelected.name === p.name ? ' selected' : '');
-          var n = document.createElement('span');
-          n.textContent = p.name;
-          var c = document.createElement('span');
-          c.className = 'carbs';
-          c.textContent = fmt(p.carbs) + ' г у/в' + (p.gi !== undefined ? ' · GI ' + p.gi : '');
-          row.appendChild(n); row.appendChild(c);
-          row.onclick = function () { jSelectProduct(p); };
-          box.appendChild(row);
-        });
-      }
-    });
-    if (!box.children.length) {
-      box.innerHTML = '<div class="pitem" style="cursor:default;color:#999">Ничего не найдено</div>';
-    }
+  function jAttachCarbs() {
+    return jAttach.reduce(function (s, m) { return s + m.carbs * m.weight / 100; }, 0);
   }
 
-  function jSelectProduct(p) {
-    jSelected = p;
-    document.getElementById('jSelCard').classList.remove('hidden');
-    document.getElementById('jSelName').textContent = p.name;
-    document.getElementById('jSelInfo').textContent =
-      'Углеводов: ' + fmt(p.carbs) + ' г на 100 г' + (p.gi !== undefined ? ' · GI ' + p.gi : '');
-    document.getElementById('jSelWeight').value = '';
-    renderJProducts();
-  }
-
-  function jSetWeight(w) {
-    document.getElementById('jSelWeight').value = String(w);
-  }
-
-  function jAddToMeal() {
-    var weight = parseNum(document.getElementById('jSelWeight').value);
-    if (!jSelected || weight === null || weight === 0) {
-      alert('Укажите вес порции');
-      return;
-    }
-    jMeal.push({ name: jSelected.name, carbs: jSelected.carbs, gi: jSelected.gi, weight: weight });
-    save('jMeal', jMeal);
-    jSelected = null;
-    document.getElementById('jSelCard').classList.add('hidden');
-    renderJProducts();
-    renderJMeal();
-  }
-
-  function jClearMeal() {
-    jMeal = [];
-    save('jMeal', jMeal);
-    renderJMeal();
-  }
-
-  function jMealTotalCarbs() {
-    return jMeal.reduce(function (s, m) { return s + m.carbs * m.weight / 100; }, 0);
-  }
-
-  function renderJMeal() {
-    var box = document.getElementById('jMealList');
-    box.innerHTML = '';
-    jMeal.forEach(function (m, i) {
+  function renderJAttach() {
+    var box = document.getElementById('jAttachBox');
+    var hint = document.getElementById('jAttachHint');
+    var has = jAttach.length > 0;
+    box.classList.toggle('hidden', !has);
+    hint.classList.toggle('hidden', has);
+    if (!has) return;
+    var list = document.getElementById('jAttachList');
+    list.innerHTML = '';
+    jAttach.forEach(function (m) {
       var row = document.createElement('div');
       row.className = 'meal-item';
       var left = document.createElement('span');
       left.textContent = m.name + ', ' + fmt(m.weight) + ' г';
       var right = document.createElement('span');
       right.textContent = fmt(m.carbs * m.weight / 100) + ' г';
-      var del = document.createElement('button');
-      del.className = 'del';
-      del.textContent = '✕';
-      del.onclick = function () {
-        jMeal.splice(i, 1);
-        save('jMeal', jMeal);
-        renderJMeal();
-      };
-      row.appendChild(left); row.appendChild(right); row.appendChild(del);
-      box.appendChild(row);
+      row.appendChild(left); row.appendChild(right);
+      list.appendChild(row);
     });
-    var has = jMeal.length > 0;
-    var total = jMealTotalCarbs();
-    document.getElementById('jMealTotal').style.display = has ? 'flex' : 'none';
-    document.getElementById('jMealCarbs').textContent = fmt(total) + ' г';
+    var total = jAttachCarbs();
+    document.getElementById('jAttachCarbs').textContent = fmt(total) + ' г';
     var perXe = parseNum(getVal('perXe')) || 12;
-    document.getElementById('jMealXe').textContent = has
-      ? 'Итого: ' + fmt(total / perXe) + ' ХЕ'
-      : 'Список пуст — найдите продукты в поиске выше';
-    document.getElementById('jMealClear').classList.toggle('hidden', !has);
-    // ХЕ из списка — автоматически в поле (при необходимости можно поправить вручную)
-    if (has) setVal('jXe', fmt(total / perXe));
+    document.getElementById('jAttachXe').textContent = 'Итого: ' + fmt(total / perXe) + ' ХЕ';
+  }
+
+  // кнопка «📖 Записать в журнал» на вкладке Продукты:
+  // прикрепляет текущий приём пищи к новой записи и открывает журнал
+  function mealToJournal() {
+    if (!meal.length) {
+      alert('Сначала соберите приём пищи на этой вкладке.');
+      return;
+    }
+    jAttach = meal.slice();
+    renderJAttach();
+    // ХЕ из прикреплённого приёма — в поле (можно поправить)
+    var perXe = parseNum(getVal('perXe')) || 12;
+    setVal('jXe', fmt(jAttachCarbs() / perXe));
+    // дата/время — «сейчас», при необходимости поправить
+    var now = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    setVal('jDate', now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate()));
+    setVal('jTime', p(now.getHours()) + ':' + p(now.getMinutes()));
+    switchTab('journal');
+    window.scrollTo(0, 0);
+  }
+
+  function jDetachMeal() {
+    jAttach = [];
+    renderJAttach();
   }
 
   function saveJournalEntry() {
@@ -2160,10 +2106,10 @@
     var xe = parseNum(getVal('jXe')) || 0;
     var ins = parseNum(getVal('jIns')) || 0;
     var note = getVal('jNote').trim();
-    var items = jMeal.map(function (m) {
+    var items = jAttach.map(function (m) {
       return { name: m.name, carbs: m.carbs, gi: m.gi, weight: m.weight };
     });
-    var foodText = jMeal.map(function (m) {
+    var foodText = jAttach.map(function (m) {
       return m.name + ' ' + fmt(m.weight) + ' г';
     }).join('; ');
     var fullNote = foodText ? (note ? foodText + '. ' + note : foodText) : note;
@@ -2196,7 +2142,7 @@
       })
       .then(function () {
         setVal('jXe', ''); setVal('jIns', ''); setVal('jNote', '');
-        jClearMeal();
+        jDetachMeal();
         // вернуть дату/время на «сейчас» для следующей записи
         var now = new Date();
         setVal('jTime', (now.getHours() < 10 ? '0' : '') + now.getHours() + ':' +
@@ -2219,18 +2165,17 @@
   function flushJournalQueue() {
     var q = jQueue();
     if (!q.length) return Promise.resolve();
-    return ghLoad()
-      .then(function (data) {
-        var ids = {};
-        data.entries.forEach(function (e) { ids[e.id] = true; });
-        q.forEach(function (item) {
-          if (!ids[item.rec.id]) data.entries.push(item.rec);
-        });
-        return ghSave(data.entries, data.sha).then(function () {
-          jQueueSave([]); // всё отправлено
-          return true;
-        });
-      })
+    return ghSaveRetry(function (entries) {
+      var ids = {};
+      entries.forEach(function (e) { ids[e.id] = true; });
+      q.forEach(function (item) {
+        if (!ids[item.rec.id]) entries.push(item.rec);
+      });
+      return entries;
+    }).then(function () {
+      jQueueSave([]); // всё отправлено
+      return true;
+    })
       .catch(function () { return false; });
   }
 
@@ -2309,12 +2254,9 @@
       alert('Введите токен GitHub.');
       return;
     }
-    ghLoad()
-      .then(function (data) {
-        var left = data.entries.filter(function (e) { return e.id !== ref; });
-        if (left.length === data.entries.length) return null; // уже удалена
-        return ghSave(left, data.sha);
-      })
+    ghSaveRetry(function (entries) {
+      return entries.filter(function (e) { return e.id !== ref; });
+    })
       .then(function () { loadJournal(); })
       .catch(function (e) {
         alert('Не удалось удалить: ' + (e && e.message ? e.message : 'нет связи'));
@@ -2699,6 +2641,7 @@
   lastSavedSettings = snapshotSettings(); // точка отсчёта истории изменений
   // ---- журнал: дата/время «сейчас», хранилище GitHub ----
   (function () {
+    try { localStorage.removeItem('jMeal'); } catch (e) {} // ключ старой версии
     var now = new Date();
     function p(n) { return (n < 10 ? '0' : '') + n; }
     setVal('jDate', now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate()));
@@ -2711,9 +2654,7 @@
     document.getElementById('ghToken').addEventListener('input', function () {
       try { localStorage.setItem('ghToken', getVal('ghToken')); } catch (e) {}
     });
-    document.getElementById('jSearch').addEventListener('input', renderJProducts);
-    renderJProducts();
-    renderJMeal();
+    renderJAttach();
   })();
   // Обновляем сахар каждые 2 минуты
   setInterval(refreshBg, 2 * 60 * 1000);
