@@ -529,6 +529,13 @@
       <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
     </div>
 
+    <!-- график: сахар, еда, инсулин, прогноз -->
+    <div class="card white">
+      <div class="card-title">📈 Сахар, еда и инсулин</div>
+      <svg id="jChart" width="100%" height="220"></svg>
+      <div class="note">🟠 приём пищи (внизу, высота — ХЕ) · 🔵 инсулин (высота — ед) · <span style="color:#007AFF">– –</span> прогноз · сплошная линия — факт с датчика</div>
+    </div>
+
     <!-- хранилище GitHub -->
     <div class="card white">
       <div class="card-title">🔑 GitHub-хранилище</div>
@@ -2095,34 +2102,48 @@
         all.sort(function (a, b) {
           return new Date(b.created_at) - new Date(a.created_at);
         });
-        if (!all.length) {
-          list.innerHTML = '<div class="note">Записей пока нет. Заполните форму выше и нажмите «Записать».</div>';
-          return;
-        }
-        var html = '', lastDay = '';
-        all.forEach(function (t) {
-          var d = new Date(t.created_at);
-          var day = d.toDateString();
-          if (day !== lastDay) {
-            lastDay = day;
-            html += '<div class="j-day">' + jDayLabel(d) + '</div>';
-          }
-          function p(n) { return (n < 10 ? '0' : '') + n; }
-          html += '<div class="j-entry">' +
-                  '<span class="j-time">' + p(d.getHours()) + ':' + p(d.getMinutes()) + '</span>' +
-                  jBadge(t.xe, 'ХЕ', 'j-carb') +
-                  jBadge(t.ins, 'ед', 'j-ins') +
-                  (t._local ? '<span class="j-badge j-queue">⏳ не отправлено</span>' : '') +
-                  '<span class="j-note">' + (t.note || '') + '</span>' +
-                  '<button class="j-del" onclick="deleteJournalEntry(\'' + (t._local ? 'local:' : '') + encodeURIComponent(t.id) + '\')" title="Удалить">🗑</button>' +
-                  '</div>';
-        });
-        list.innerHTML = html;
+        // сахар для графика: ~10 часов истории
+        return fetch(NS_URL + '/api/v1/entries.json?count=120')
+          .then(function (r) { return r.json(); })
+          .catch(function () { return journalBgData; })
+          .then(function (bg) {
+            if (bg && bg.length) journalBgData = bg;
+            renderJournalChart(all);
+            renderList(all);
+          });
       });
     })
     .catch(function (e) {
       list.innerHTML = '<div class="note">Не удалось загрузить журнал: ' + (e && e.message ? e.message : 'нет связи') + '.</div>';
     });
+  }
+
+  function renderList(all) {
+    var list = document.getElementById('jList');
+    all = all || [];
+    if (!all.length) {
+      list.innerHTML = '<div class="note">Записей пока нет. Заполните форму выше и нажмите «Записать».</div>';
+      return;
+    }
+    var html = '', lastDay = '';
+    all.forEach(function (t) {
+      var d = new Date(t.created_at);
+      var day = d.toDateString();
+      if (day !== lastDay) {
+        lastDay = day;
+        html += '<div class="j-day">' + jDayLabel(d) + '</div>';
+      }
+      function p(n) { return (n < 10 ? '0' : '') + n; }
+      html += '<div class="j-entry">' +
+              '<span class="j-time">' + p(d.getHours()) + ':' + p(d.getMinutes()) + '</span>' +
+              jBadge(t.xe, 'ХЕ', 'j-carb') +
+              jBadge(t.ins, 'ед', 'j-ins') +
+              (t._local ? '<span class="j-badge j-queue">⏳ не отправлено</span>' : '') +
+              '<span class="j-note">' + (t.note || '') + '</span>' +
+              '<button class="j-del" onclick="deleteJournalEntry(\'' + (t._local ? 'local:' : '') + encodeURIComponent(t.id) + '\')" title="Удалить">🗑</button>' +
+              '</div>';
+    });
+    list.innerHTML = html;
   }
 
   function deleteJournalEntry(ref) {
@@ -2148,6 +2169,145 @@
       .catch(function (e) {
         alert('Не удалось удалить: ' + (e && e.message ? e.message : 'нет связи'));
       });
+  }
+
+  // ================= ГРАФИК ЖУРНАЛА: САХАР + ЕДА + ИНСУЛИН + ПРОГНОЗ =================
+  var J_CHART_HOURS = 6;   // история на графике, часов
+  var J_FC_HOURS = 4.5;    // горизонт прогноза от записи, часов
+  var journalBgData = null; // сахар с датчика (подгружается вместе с журналом)
+
+  // сахар в произвольный момент: линейная интерполяция между точками датчика
+  function jSugarAt(pts, t) {
+    if (!pts.length) return null;
+    if (t < pts[0].date - 20 * 60000 || t > pts[pts.length - 1].date + 20 * 60000) return null;
+    for (var i = 0; i < pts.length - 1; i++) {
+      var a = pts[i], b = pts[i + 1];
+      if (t >= a.date && t <= b.date) {
+        var f = (b.date - a.date) ? (t - a.date) / (b.date - a.date) : 0;
+        return (a.sgv + (b.sgv - a.sgv) * f) / MGDL_PER_MMOL;
+      }
+    }
+    return pts[pts.length - 1].sgv / MGDL_PER_MMOL;
+  }
+
+  function renderJournalChart(entries) {
+    var svg = document.getElementById('jChart');
+    if (!svg) return;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var pts = (journalBgData || []).filter(function (e) { return e.sgv !== undefined; })
+      .sort(function (a, b) { return a.date - b.date; });
+    var now = Date.now();
+    var t0 = now - J_CHART_HOURS * 3600 * 1000;
+    pts = pts.filter(function (e) { return e.date >= t0; });
+    if (pts.length < 2) {
+      var nd = bgChartEl('text', { x: 8, y: 30, 'class': 'bg-axis' });
+      nd.textContent = 'мало данных датчика для графика';
+      svg.appendChild(nd);
+      return;
+    }
+    svg.classList.remove('hidden');
+    var rect = svg.getBoundingClientRect();
+    var W = Math.max(100, Math.round(rect.width));
+    var H = Math.max(60, Math.round(rect.height));
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    // прогнозные кривые для каждой записи с инсулином или едой
+    var isf = parseNum(getVal('isf')) || ISF_DEFAULT;
+    var tauC = 55, tauI = 50; // усреднённая кривая усвоения углеводов
+    function absorbed(t) { return 1 - (1 + t / tauC) * Math.exp(-t / tauC); }
+    function insulinRaw(t) {
+      var u = t / tauI;
+      return 1 - (1 + u + u * u / 2) * Math.exp(-u);
+    }
+    var gDia = insulinRaw(270);
+    var forecasts = [];
+    entries.forEach(function (t) {
+      if (!t.ins && !t.xe) return;
+      var te = new Date(t.created_at).getTime();
+      if (te > now) return;
+      var s0 = jSugarAt(pts, te);
+      if (s0 === null) return;
+      var carbAmp = (t.xe || 0) * raisePerXe();   // на сколько поднимет еда, ммоль
+      var insAmp = (t.ins || 0) * isf;            // на сколько снизит инсулин, ммоль
+      if (!(carbAmp > 0) && !(insAmp > 0)) return;
+      var curve = [];
+      for (var m = 0; m <= J_FC_HOURS * 60; m += 10) {
+        var bg = s0 + carbAmp * absorbed(m) - insAmp * insulinRaw(m) / gDia;
+        curve.push({ t: te + m * 60000, mmol: Math.min(Math.max(bg, 1), 35) });
+      }
+      forecasts.push(curve);
+    });
+    var t1 = now + (forecasts.length ? J_FC_HOURS * 3600 * 1000 : 0);
+    var span = Math.max(t1 - t0, 60000);
+    var padL = 20, padR = 6, padT = 4, padB = 30;
+    function X(t) { return padL + (t - t0) / span * (W - padL - padR); }
+    // вертикальная шкала: факт + прогнозы + уровни 4 и 10
+    var vals = pts.map(function (e) { return e.sgv / MGDL_PER_MMOL; });
+    forecasts.forEach(function (c) { c.forEach(function (p) { vals.push(p.mmol); }); });
+    var yLo = Math.max(0, Math.min.apply(null, vals.concat([4])) - 1);
+    var yHi = Math.max.apply(null, vals.concat([10])) + 1;
+    function Y(mmol) { return H - padB - (mmol - yLo) / (yHi - yLo) * (H - padT - padB); }
+    // уровни 4 и 10 + цель
+    [4, 10].forEach(function (m) {
+      if (m < yLo || m > yHi) return;
+      svg.appendChild(bgChartEl('line',
+        { x1: padL, y1: Y(m), x2: W - padR, y2: Y(m), 'class': 'bg-target' }));
+      var lbl = bgChartEl('text', { x: 2, y: Y(m) + 3, 'class': 'bg-axis' });
+      lbl.textContent = m;
+      svg.appendChild(lbl);
+    });
+    var tgt = parseNum(getVal('target'));
+    if (tgt !== null && tgt >= yLo && tgt <= yHi) {
+      svg.appendChild(bgChartEl('line',
+        { x1: padL, y1: Y(tgt), x2: W - padR, y2: Y(tgt), 'class': 'bg-target-line' }));
+    }
+    // факт
+    var fp = bgChartEl('polyline', {
+      points: pts.map(function (e) { return X(e.date) + ',' + Y(e.sgv / MGDL_PER_MMOL); }).join(' '),
+      fill: 'none', stroke: '#34C759', 'stroke-width': 2.5, 'stroke-linecap': 'round'
+    });
+    svg.appendChild(fp);
+    // прогноз — синий пунктир
+    forecasts.forEach(function (c) {
+      svg.appendChild(bgChartEl('polyline', {
+        points: c.map(function (p) { return X(p.t) + ',' + Y(p.mmol); }).join(' '),
+        fill: 'none', stroke: '#007AFF', 'stroke-width': 2, 'stroke-dasharray': '5 4'
+      }));
+    });
+    // маркеры записей: ХЕ и инсулин в нижней полосе
+    var axisY = H - 14;
+    svg.appendChild(bgChartEl('line',
+      { x1: padL, y1: axisY, x2: W - padR, y2: axisY, stroke: '#E5E5EA', 'stroke-width': 1 }));
+    entries.forEach(function (t) {
+      var te = new Date(t.created_at).getTime();
+      if (te < t0 || te > t1) return;
+      var x = Math.min(Math.max(X(te), padL + 10), W - padR - 10);
+      var hasCarb = !!t.xe, hasIns = !!t.ins;
+      var cx = x;
+      if (hasCarb && hasIns) cx = x - 9;
+      if (hasCarb) {
+        svg.appendChild(bgChartEl('circle', { cx: cx, cy: axisY - 8, r: 8, fill: '#FF9500' }));
+        var ct = bgChartEl('text', { x: cx, y: axisY - 5, 'text-anchor': 'middle',
+                                     'font-size': 7, fill: '#fff', 'font-weight': 700 });
+        ct.textContent = fmt(t.xe);
+        svg.appendChild(ct);
+      }
+      if (hasIns) {
+        var rx = x + (hasCarb ? 1 : -8);
+        svg.appendChild(bgChartEl('rect', { x: rx, y: axisY - 16, width: 16, height: 16, rx: 4, fill: '#007AFF' }));
+        var it = bgChartEl('text', { x: rx + 8, y: axisY - 5, 'text-anchor': 'middle',
+                                    'font-size': 7, fill: '#fff', 'font-weight': 700 });
+        it.textContent = fmt(t.ins);
+        svg.appendChild(it);
+      }
+    });
+    // подписи времени: каждые 2 часа + «сейчас»
+    var hStep = 2 * 3600 * 1000;
+    var firstTick = Math.ceil(t0 / hStep) * hStep;
+    for (var tt = firstTick; tt <= t1; tt += hStep) {
+      var lbl2 = bgChartEl('text', { x: X(tt), y: H - 2, 'class': 'bg-axis', 'text-anchor': 'middle' });
+      lbl2.textContent = fmtClock(new Date(tt));
+      svg.appendChild(lbl2);
+    }
   }
 
   // ================= СИНХРОНИЗАЦИЯ НАСТРОЕК =================
