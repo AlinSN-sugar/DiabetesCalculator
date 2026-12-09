@@ -548,15 +548,10 @@
     <div class="card white">
       <div class="card-title"><span>🍽 Текущий приём пищи</span><button class="meal-clear hidden" id="jAttachClearBtn" onclick="jDetachMeal()" title="Убрать приём">🗑</button></div>
       <div class="meal-dup" id="jMealDup">—</div>
-      <div class="field" style="margin-top:6px">
-        <label>Заметка (необязательно)</label>
-        <input id="jNote" type="text" placeholder="напр., после спортзала, в гостях">
-      </div>
     </div>
 
     <div class="card white">
-      <div class="card-title">📅 Дата и время приёма</div>
-      <div class="carbs-row">
+      <div class="carbs-row" style="padding-top:2px">
         <div class="field">
           <label>Дата</label>
           <input id="jDate" type="date">
@@ -2217,7 +2212,6 @@
     if (!iso) { alert('Укажите дату записи.'); return; }
     var xe = parseNum(getVal('jXe')) || 0;
     var ins = parseNum(getVal('jIns')) || 0;
-    var note = getVal('jNote').trim();
     var items = jAttach.map(function (m) {
       return { name: m.name, carbs: m.carbs, gi: m.gi, weight: m.weight };
     });
@@ -2233,7 +2227,7 @@
       foodParts.push(fmt(free.carbs100) + ' г у/в × ' + fmt(free.weight) + ' г');
     }
     var foodText = foodParts.join('; ');
-    var fullNote = foodText ? (note ? foodText + '. ' + note : foodText) : note;
+    var fullNote = foodText;
     if (xe <= 0 && ins <= 0) {
       alert('Укажите хотя бы что-то одно: ХЕ или дозу инсулина.');
       return;
@@ -2263,7 +2257,7 @@
         var q = jQueue(); q.push({ rec: entry }); jQueueSave(q);
       })
       .then(function () {
-        setVal('jXe', ''); setVal('jIns', ''); setVal('jNote', '');
+        setVal('jXe', ''); setVal('jIns', '');
         setVal('jCarbs', ''); setVal('jWeight', ''); setVal('jGi', '');
         setVal('jMode', 'normal');
         document.getElementById('jFormula').textContent = 'Введите углеводы, чтобы увидеть расчёт';
