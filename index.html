@@ -380,6 +380,15 @@
   }
   .sync-yes { background: #007AFF; color: #fff; }
   .sync-no { background: rgba(118,118,128,.14); color: #3C3C43; }
+  /* плашка «низкий сахар — съесть ХЕ» */
+  .low-banner {
+    border-radius: 14px; padding: 10px 12px; margin-bottom: 14px;
+    font-size: 13px; line-height: 1.45; color: #000;
+  }
+  .low-banner.warn { background: #FFF4E5; box-shadow: inset 0 0 0 1.5px rgba(255,149,0,.5); }
+  .low-banner.crit { background: #FFF0EE; box-shadow: inset 0 0 0 1.5px rgba(255,59,48,.45); }
+  .low-banner b.low-xe { font-size: 17px; color: #FF9500; }
+  .low-banner.crit b.low-xe { color: #FF3B30; }
 </style>
 </head>
 <body>
@@ -400,6 +409,8 @@
         <button class="sync-no" onclick="hideSyncBanner()">Не сейчас</button>
       </div>
     </div>
+    <!-- плашка: низкий сахар → сколько ХЕ съесть -->
+    <div class="low-banner hidden" id="lowBanner"></div>
     <!-- текущий сахар с Nightscout -->
     <div class="card white bg-card" id="bgCard">
       <div class="card-title bg-title">🩸 <span class="bg-title-val" id="bgTitleVal">—</span> <span class="bg-trend" id="bgTrend"></span><span class="bg-time" id="bgNote"></span><button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button></div>
@@ -1669,6 +1680,7 @@
           t.textContent = '';
           n.textContent = 'нет данных';
           document.getElementById('bgChart').classList.add('hidden');
+          hideLowBanner();
           return;
         }
         var e = data[0];
@@ -1689,6 +1701,7 @@
         if (mins > STALE_MINS) n.textContent = '⚠ ' + mins + ' мин назад';
         lastBgData = data;
         updateCorr(mmol);
+        updateLowBanner(mmol);
         renderBgChart(data);
       })
       .catch(function () {
@@ -1697,7 +1710,49 @@
         t.textContent = '';
         n.textContent = 'нет связи';
         document.getElementById('bgChart').classList.add('hidden');
+        hideLowBanner();
       });
+  }
+
+  // ================= НИЗКИЙ САХАР: СКОЛЬКО ХЕ СЪЕСТЬ =================
+  var HYPO_WARN = 3.9;  // ниже — плашка-предупреждение
+  var HYPO_CRIT = 3.0;  // ниже — красная плашка
+
+  // сколько сахара поднимает 1 ХЕ (ммоль): 1 ХЕ требует (инс/ХЕ) ед,
+  // 1 ед снижает сахар на «чувствительность»
+  function raisePerXe() {
+    var isf = parseNum(getVal('isf')) || ISF_DEFAULT;
+    return isf * insPerXeNow();
+  }
+
+  function updateLowBanner(mmol) {
+    var b = document.getElementById('lowBanner');
+    if (mmol >= HYPO_WARN) { b.classList.add('hidden'); return; }
+    var crit = mmol < HYPO_CRIT;
+    var target = parseNum(getVal('target')) || 6;
+    var need = target - mmol;                     // сколько ммоль поднять
+    var xe = need / raisePerXe();
+    xe = Math.max(1, Math.ceil(xe * 2) / 2);      // не меньше 1 ХЕ, кратно 0,5
+    xe = Math.min(xe, 3);                         // и не больше 3 ХЕ за раз
+    var grams = Math.round(xe * (parseNum(getVal('perXe')) || 12));
+    var head = crit ? '🚨 Сахар опасно низкий: ' : '⚠ Сахар низкий: ';
+    var html = '<b>' + head + fmtBg(mmol) + '</b> — съешьте ~<b class="low-xe">' +
+               fmt(xe) + ' ХЕ</b> быстрых углеводов (' + grams + ' г):' +
+               '<br>сок ' + Math.round(grams / 0.1) + ' мл, или ' +
+               Math.max(2, Math.round(grams / 4)) + ' куска сахара, или 1–2 ст.л. мёда';
+    if (crit) {
+      html += '<br><b>Через 15 минут пересчитайте сахар.</b> Если всё ещё ниже ' +
+              fmt(HYPO_WARN) + ' — ещё 1 ХЕ.';
+    } else {
+      html += '<br>Через 15 минут пересчитайте сахар; если не поднялся выше ' +
+              fmt(HYPO_WARN) + ' — ещё 1 ХЕ.';
+    }
+    b.className = 'low-banner ' + (crit ? 'crit' : 'warn');
+    b.innerHTML = html;
+  }
+
+  function hideLowBanner() {
+    document.getElementById('lowBanner').classList.add('hidden');
   }
 
   // ================= СИНХРОНИЗАЦИЯ НАСТРОЕК =================
