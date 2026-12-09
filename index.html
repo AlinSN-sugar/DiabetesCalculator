@@ -269,6 +269,12 @@
   .carbs-row { display: flex; gap: 10px; }
   .carbs-row .field { flex: 1; min-width: 0; }
   .carbs-row input { padding: 10px 12px; font-size: 16px; }
+  .field select {
+    width: 100%; padding: 10px 8px; font-size: 14px;
+    border: none; border-radius: 10px;
+    background: rgba(118,118,128,.12); color: #000;
+    -webkit-appearance: none; appearance: none;
+  }
   /* поля карточки Libre 2 — одной высоты, как обычные поля настроек */
   .carbs3 { gap: 8px; }
   .carbs3 .field { display: flex; flex-direction: column; }
@@ -419,6 +425,7 @@
   .j-queue { background: rgba(255,204,0,.18); color: #936F00; }
   .j-attach-title { font-size: 13px; font-weight: 700; color: #248A3D; margin-bottom: 4px; }
   .j-note { flex: 1; min-width: 0; color: #3C3C43; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .j-mode { font-size: 11px; color: #8E8E93; white-space: nowrap; }
   .j-del { border: none; background: none; font-size: 15px; cursor: pointer; padding: 4px; }
 </style>
 </head>
@@ -538,6 +545,17 @@
         <button class="btn ghost" onclick="jDetachMeal()">✕ Убрать приём из записи</button>
       </div>
       <div class="note" id="jAttachHint">Перечень еды — на вкладке «🍽 Продукты»: соберите приём и нажмите «📖 Записать в журнал».</div>
+      <div class="carbs-row" style="margin-top:8px">
+        <div class="field">
+          <label>ХЕ съеденного</label>
+          <input id="jXe" type="text" inputmode="decimal" placeholder="авто или напр., 4,5">
+        </div>
+      </div>
+      <div class="note" id="jXeAuto" style="margin-top:4px"></div>
+      <div class="field" style="margin-top:6px">
+        <label>Заметка (необязательно)</label>
+        <input id="jNote" type="text" placeholder="напр., после спортзала, в гостях">
+      </div>
     </div>
 
     <div class="card white">
@@ -555,21 +573,20 @@
     </div>
 
     <div class="card white">
-      <div class="card-title">💉 Что зафиксировать</div>
+      <div class="card-title">💉 Инсулин на снижение</div>
       <div class="carbs-row">
         <div class="field">
-          <label>ХЕ съеденного</label>
-          <input id="jXe" type="text" inputmode="decimal" placeholder="авто или напр., 4,5">
-        </div>
-        <div class="field">
-          <label>Инсулин, ед</label>
+          <label>Введено, ед</label>
           <input id="jIns" type="text" inputmode="decimal" placeholder="напр., 4,2">
         </div>
-      </div>
-      <div class="note" id="jXeAuto" style="margin-top:4px"></div>
-      <div class="field" style="margin-top:6px">
-        <label>Заметка (необязательно)</label>
-        <input id="jNote" type="text" placeholder="напр., после спортзала, в гостях">
+        <div class="field">
+          <label>Режим введения</label>
+          <select id="jMode">
+            <option value="normal">обычный — сразу</option>
+            <option value="square">растянутый</option>
+            <option value="multiwave">комбинированный</option>
+          </select>
+        </div>
       </div>
       <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
     </div>
@@ -2189,6 +2206,7 @@
       created_at: iso,
       xe: xe > 0 ? xe : null,
       ins: ins > 0 ? ins : null,
+      mode: ins > 0 ? getVal('jMode') : null,
       note: fullNote,
       items: items
     };
@@ -2206,6 +2224,7 @@
       .then(function () {
         setVal('jXe', ''); setVal('jIns', ''); setVal('jNote', '');
         setVal('jCarbs', ''); setVal('jWeight', ''); setVal('jGi', '');
+        setVal('jMode', 'normal');
         jDetachMeal();
         // вернуть дату/время на «сейчас» для следующей записи
         var now = new Date();
@@ -2277,6 +2296,8 @@
     });
   }
 
+  var J_MODES = { normal: 'обычный', square: 'растянутый', multiwave: 'комбинированный' };
+
   function renderJList(all) {
     var list = document.getElementById('jList');
     all = all || [];
@@ -2297,6 +2318,8 @@
               '<span class="j-time">' + p(d.getHours()) + ':' + p(d.getMinutes()) + '</span>' +
               jBadge(t.xe, 'ХЕ', 'j-carb') +
               jBadge(t.ins, 'ед', 'j-ins') +
+              (t.ins && t.mode && J_MODES[t.mode] && t.mode !== 'normal'
+                ? '<span class="j-mode">' + J_MODES[t.mode] + '</span>' : '') +
               (t._local ? '<span class="j-badge j-queue">⏳ не отправлено</span>' : '') +
               '<span class="j-note">' + (t.note || '') + '</span>' +
               '<button class="j-del" onclick="deleteJournalEntry(\'' + (t._local ? 'local:' : '') + encodeURIComponent(t.id) + '\')" title="Удалить">🗑</button>' +
