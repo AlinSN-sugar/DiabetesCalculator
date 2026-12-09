@@ -507,6 +507,20 @@
           </div>
         </div>
       </div>
+      <div class="carbs-row">
+        <div class="field">
+          <label>Порог низкого, ммоль/л</label>
+          <input id="hypoWarn" type="text" inputmode="decimal" value="4">
+        </div>
+        <div class="field">
+          <label>Порог опасно низкого</label>
+          <input id="hypoCrit" type="text" inputmode="decimal" value="3">
+        </div>
+        <div class="field">
+          <label>Порог быстрого снижения</label>
+          <input id="trendWarn" type="text" inputmode="decimal" value="5.5">
+        </div>
+      </div>
     </div>
     <div class="card white">
       <div class="card-title">💉 Accu-Chek Combo</div>
@@ -962,7 +976,8 @@
   }
   // ключи настроек, сохраняемых как строки
   var SETTINGS_KEYS = ['perXe', 'isf', 'target',
-                       'insPerXeMorning', 'insPerXeDay', 'insPerXeEvening'];
+                       'insPerXeMorning', 'insPerXeDay', 'insPerXeEvening',
+                       'hypoWarn', 'hypoCrit', 'trendWarn'];
   // все синхронизируемые настройки собираются после объявления PUMP_FIELDS (см. ниже)
 
   // ---- история изменений (для «Отменить последнее») ----
@@ -1728,8 +1743,10 @@
   }
 
   // ================= НИЗКИЙ САХАР: СКОЛЬКО ХЕ СЪЕСТЬ =================
-  var HYPO_WARN = 4.0;  // ниже — плашка-предупреждение
-  var HYPO_CRIT = 3.0;  // ниже — красная плашка
+  // пороги задаются в настройках (hypoWarn / hypoCrit / trendWarn)
+  function getHypoWarn() { return parseNum(getVal('hypoWarn')) || 4.0; }
+  function getHypoCrit() { return parseNum(getVal('hypoCrit')) || 3.0; }
+  function getTrendWarn() { return parseNum(getVal('trendWarn')) || 5.5; }
 
   // сколько сахара поднимает 1 ХЕ (ммоль): 1 ХЕ требует (инс/ХЕ) ед,
   // 1 ед снижает сахар на «чувствительность»
@@ -1740,8 +1757,9 @@
 
   function updateLowBanner(mmol) {
     var b = document.getElementById('lowBanner');
-    if (mmol >= HYPO_WARN) { b.classList.add('hidden'); return; }
-    var crit = mmol < HYPO_CRIT;
+    var hypoWarn = getHypoWarn();
+    if (mmol >= hypoWarn) { b.classList.add('hidden'); return; }
+    var crit = mmol < getHypoCrit();
     var target = parseNum(getVal('target')) || 6;
     var need = target - mmol;                     // сколько ммоль поднять
     var xe = need / raisePerXe();
@@ -1755,10 +1773,10 @@
                Math.max(2, Math.round(grams / 4)) + ' куска сахара, или 1–2 ст.л. мёда';
     if (crit) {
       html += '<br><b>Через 15 минут пересчитайте сахар.</b> Если всё ещё ниже ' +
-              fmt(HYPO_WARN) + ' — ещё 1 ХЕ.';
+              fmt(hypoWarn) + ' — ещё 1 ХЕ.';
     } else {
       html += '<br>Через 15 минут пересчитайте сахар; если не поднялся выше ' +
-              fmt(HYPO_WARN) + ' — ещё 1 ХЕ.';    }
+              fmt(hypoWarn) + ' — ещё 1 ХЕ.';    }
     b.className = 'low-banner ' + (crit ? 'crit' : 'warn');
     b.innerHTML = html;
   }
@@ -1768,8 +1786,7 @@
   }
 
   // ===== БЫСТРОЕ СНИЖЕНИЕ: упреждающее предупреждение =====
-  var TREND_WARN = 5.5;      // сахар достиг этого уровня…
-  var TREND_RATE = -0.06;    // …и падает быстрее, ммоль/мин (стрелка «↓»)
+  var TREND_RATE = -0.06;    // падает быстрее, ммоль/мин (стрелка «↓»)
   var TREND_MIN_PTS = 3;     // минимум точек за окно — защита от скачка
   var TREND_WINDOW = 16;     // окно расчёта скорости, мин
   var TREND_GOAL = 5.5;      // до какой цели считать профилактические ХЕ
@@ -1791,13 +1808,14 @@
 
   function updateTrendBanner(mmol, data) {
     var b = document.getElementById('trendBanner');
-    // ниже 4,0 работает гипо-плашка — дублировать не нужно
-    if (mmol >= TREND_WARN || mmol < HYPO_WARN) { b.classList.add('hidden'); return; }
+    var hypoWarn = getHypoWarn();
+    // ниже порога низкого работает гипо-плашка — дублировать не нужно
+    if (mmol >= getTrendWarn() || mmol < hypoWarn) { b.classList.add('hidden'); return; }
     var slope = bgSlope(data);
     if (slope === null || slope > TREND_RATE) { b.classList.add('hidden'); return; }
     var drop15 = Math.abs(slope) * 15;
-    // через сколько минут будет 4,0
-    var minsTo4 = Math.round((HYPO_WARN - mmol) / slope);
+    // через сколько минут будет порог низкого
+    var minsTo4 = Math.round((hypoWarn - mmol) / slope);
     var forecast = mmol + slope * 30;
     // профилактика: подняться до TREND_GOAL с учётом падения за 15 мин
     var need = TREND_GOAL - (mmol + slope * 15);
@@ -1807,7 +1825,7 @@
     var html = '<b>📉 Сахар быстро снижается: ' + fmtBg(mmol) + '</b>' +
                ' (−' + fmt(drop15) + ' за 15 мин)' +
                '<br>При таком темпе через ~' + minsTo4 + ' мин будет ' +
-               fmtBg(HYPO_WARN) + ', через 30 мин ≈ <b>' + fmtBg(forecast) + '</b>.' +
+               fmtBg(hypoWarn) + ', через 30 мин ≈ <b>' + fmtBg(forecast) + '</b>.' +
                '<br>Профилактика: съешьте ~<b class="trend-xe">' + fmt(xe) +
                ' ХЕ</b> (' + grams + ' г медленных углеводов: хлеб, крекер)' +
                ' и пересчитайте сахар через 15 минут.';
@@ -2001,7 +2019,8 @@
       recalc();
     });
   });
-  ['perXe', 'isf', 'target', 'insPerXeMorning', 'insPerXeDay', 'insPerXeEvening'].forEach(function (id) {
+  ['perXe', 'isf', 'target', 'insPerXeMorning', 'insPerXeDay', 'insPerXeEvening',
+   'hypoWarn', 'hypoCrit', 'trendWarn'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', function () {
       saveSettings(); // настройки пишем только при их изменении, а не при вводе углеводов
       recalc();
