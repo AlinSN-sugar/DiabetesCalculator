@@ -438,6 +438,7 @@
   .j-attach-title { font-size: 13px; font-weight: 700; color: #248A3D; margin-bottom: 4px; }
   .j-note { flex: 1; min-width: 0; color: #3C3C43; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .j-mode { font-size: 11px; color: #8E8E93; white-space: nowrap; }
+  .j-event { font-size: 12px; font-weight: 600; color: #5856D6; white-space: nowrap; }
   .j-del { border: none; background: none; font-size: 15px; cursor: pointer; padding: 4px; }
 </style>
 </head>
@@ -683,11 +684,13 @@
           <label>Смена катетера, 6 дн.</label>
           <input id="pumpSet" type="date">
           <div class="note" id="pumpSetNote"></div>
+          <button class="btn ghost" style="margin-top:6px" onclick="recordCareEvent('catheter')">✓ Сменить сегодня</button>
         </div>
         <div class="field">
           <label>Смена иглы, 3 дн.</label>
           <input id="pumpNeedle" type="date">
           <div class="note" id="pumpNeedleNote"></div>
+          <button class="btn ghost" style="margin-top:6px" onclick="recordCareEvent('needle')">✓ Сменить сегодня</button>
         </div>
       </div>
     </div>
@@ -708,6 +711,7 @@
         </div>
       </div>
       <div class="note" id="sensorNote"></div>
+      <button class="btn ghost" style="margin-top:6px" onclick="recordCareEvent('sensor')">✓ Датчик установлен сегодня</button>
     </div>
     <!-- хранилище журнала -->
     <div class="card white" id="ghCard">
@@ -2314,6 +2318,56 @@
       .then(function () { btn.disabled = false; btn.textContent = '✓ Записать'; });
   }
 
+  // ================= СОБЫТИЯ УХОДА: КАТЕТЕР, ИГЛА, ДАТЧИК =================
+  // Записываются в журнал-хранилище (AlinSN-sugar/journal-data) как записи
+  // с полем type; дата в настройках обновляется на «сегодня».
+  var J_EVENT_LABELS = {
+    catheter: '🔁 Смена катетера',
+    needle: '🔁 Смена иглы',
+    sensor: 'ᛒ Установка Libre 2'
+  };
+
+  function jPushEvent(entry) {
+    if (!ghToken()) {
+      // токена нет — событие ждёт в очереди и уйдёт при следующем открытии журнала
+      var q0 = jQueue(); q0.push({ rec: entry }); jQueueSave(q0);
+      return Promise.resolve();
+    }
+    return ghLoad()
+      .then(function (data) {
+        data.entries.push(entry);
+        return ghSave(data.entries, data.sha);
+      })
+      .catch(function () {
+        // GitHub недоступен — событие остаётся в телефоне и уйдёт позже
+        var q = jQueue(); q.push({ rec: entry }); jQueueSave(q);
+      });
+  }
+
+  function recordCareEvent(type) {
+    if (!J_EVENT_LABELS[type]) return;
+    var now = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    var dateStr = now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate());
+    var timeStr = p(now.getHours()) + ':' + p(now.getMinutes());
+    if (type === 'catheter') {
+      setVal('pumpSet', dateStr); savePumpSettings(); updateSetNote();
+    } else if (type === 'needle') {
+      setVal('pumpNeedle', dateStr); savePumpSettings(); updateSetNote();
+    } else if (type === 'sensor') {
+      setVal('sensorSet', dateStr); setVal('sensorTime', timeStr);
+      saveSensor(); updateSensorNote();
+    }
+    var entry = {
+      id: 'j' + Date.now(),
+      created_at: now.toISOString(),
+      type: type,
+      xe: null, ins: null, mode: null, items: [],
+      note: ''
+    };
+    jPushEvent(entry).then(function () { loadJournal(); });
+  }
+
   // ---- локальная очередь: записи, которые GitHub пока не принял ----
   function jQueue() {
     try { return JSON.parse(localStorage.getItem('journalQueue')) || []; }
@@ -2397,12 +2451,14 @@
       function p(n) { return (n < 10 ? '0' : '') + n; }
       html += '<div class="j-entry">' +
               '<span class="j-time">' + p(d.getHours()) + ':' + p(d.getMinutes()) + '</span>' +
-              jBadge(t.xe, 'ХЕ', 'j-carb') +
-              jBadge(t.ins, 'ед', 'j-ins') +
-              (t.ins && t.mode && J_MODES[t.mode] && t.mode !== 'normal'
-                ? '<span class="j-mode">' + J_MODES[t.mode] + '</span>' : '') +
+              (t.type && J_EVENT_LABELS[t.type]
+                ? '<span class="j-event">' + J_EVENT_LABELS[t.type] + '</span>'
+                : jBadge(t.xe, 'ХЕ', 'j-carb') +
+                  jBadge(t.ins, 'ед', 'j-ins') +
+                  (t.ins && t.mode && J_MODES[t.mode] && t.mode !== 'normal'
+                    ? '<span class="j-mode">' + J_MODES[t.mode] + '</span>' : '')) +
               (t._local ? '<span class="j-badge j-queue">⏳ не отправлено</span>' : '') +
-              '<span class="j-note">' + (t.note || '') + '</span>' +
+              (t.type && J_EVENT_LABELS[t.type] ? '' : '<span class="j-note">' + (t.note || '') + '</span>') +
               '<button class="j-del" onclick="deleteJournalEntry(\'' + (t._local ? 'local:' : '') + encodeURIComponent(t.id) + '\')" title="Удалить">🗑</button>' +
               '</div>';
     });
