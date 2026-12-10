@@ -1884,7 +1884,8 @@
     // таймаут запроса 8 с — медленный сервер не подвешивает карточку
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timeout = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
-    fetch(NS_URL + '/api/v1/entries.json?count=40',
+    // 120 точек ≈ 10 ч: хватает и графику монитора, и графику журнала
+    fetch(NS_URL + '/api/v1/entries.json?count=120',
           ctrl ? { signal: ctrl.signal } : undefined)
       .then(function (r) {
         if (timeout) clearTimeout(timeout);
@@ -1896,6 +1897,7 @@
           document.getElementById('bgChart').classList.add('hidden');
           hideLowBanner();
           hideTrendBanner();
+          fillBgHeader(null, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
           return;
         }
         fillBgHeader(data, 'bgCard', 'bgTitleVal', 'bgTrend', 'bgNote');
@@ -1904,6 +1906,12 @@
         updateLowBanner(data[0].sgv / MGDL_PER_MMOL);
         updateTrendBanner(data[0].sgv / MGDL_PER_MMOL, data);
         renderBgChart(data);
+        // журнал: те же свежие данные — шапка и график открытой вкладки
+        journalBgData = data;
+        fillBgHeader(data, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
+        if (document.getElementById('journalView').classList.contains('active')) {
+          renderJournalChart(jLastEntries);
+        }
       })
       .catch(function () {
         if (timeout) clearTimeout(timeout);
