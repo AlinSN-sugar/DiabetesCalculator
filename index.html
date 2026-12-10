@@ -684,13 +684,11 @@
           <label>Смена катетера, 6 дн.</label>
           <input id="pumpSet" type="date">
           <div class="note" id="pumpSetNote"></div>
-          <button class="btn ghost" style="margin-top:6px" onclick="recordCareEvent('catheter')">✓ Сменить сегодня</button>
         </div>
         <div class="field">
           <label>Смена иглы, 3 дн.</label>
           <input id="pumpNeedle" type="date">
           <div class="note" id="pumpNeedleNote"></div>
-          <button class="btn ghost" style="margin-top:6px" onclick="recordCareEvent('needle')">✓ Сменить сегодня</button>
         </div>
       </div>
     </div>
@@ -711,20 +709,21 @@
         </div>
       </div>
       <div class="note" id="sensorNote"></div>
-      <button class="btn ghost" style="margin-top:6px" onclick="recordCareEvent('sensor')">✓ Датчик установлен сегодня</button>
     </div>
     <!-- хранилище журнала -->
     <div class="card white" id="ghCard">
-      <div class="card-title">🔑 GitHub-хранилище журнала</div>
-      <div class="field">
-        <label>Приватный репозиторий</label>
-        <input id="ghRepo" type="text" placeholder="AlinSN-sugar/journal-data">
+      <div class="card-title" style="cursor:pointer" onclick="toggleGhCard()">🔑 GitHub-хранилище журнала <span id="ghChevron" style="color:#8E8E93">▸</span></div>
+      <div id="ghBody" class="hidden">
+        <div class="field">
+          <label>Приватный репозиторий</label>
+          <input id="ghRepo" type="text" placeholder="AlinSN-sugar/journal-data">
+        </div>
+        <div class="field">
+          <label>Токен (Contents: Read and write)</label>
+          <input id="ghToken" type="password" placeholder="github_pat_…">
+        </div>
+        <div class="note">Записи журнала хранятся в этом репозитории. Токен: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained → доступ только к репозиторию журнала, право «Contents: Read and write». Токен и репозиторий хранятся только в этом телефоне и не синхронизируются. Если запись не принята, она сохранится в телефоне с пометкой «⏳ не отправлено» и уйдёт автоматически.</div>
       </div>
-      <div class="field">
-        <label>Токен (Contents: Read and write)</label>
-        <input id="ghToken" type="password" placeholder="github_pat_…">
-      </div>
-      <div class="note">Записи журнала хранятся в этом репозитории. Токен: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained → доступ только к репозиторию журнала, право «Contents: Read and write». Токен и репозиторий хранятся только в этом телефоне и не синхронизируются. Если запись не принята, она сохранится в телефоне с пометкой «⏳ не отправлено» и уйдёт автоматически.</div>
     </div>
     <div class="card white" id="syncCard">
       <div class="card-title">☁ Синхронизация</div>
@@ -1377,6 +1376,8 @@
     document.getElementById(id).addEventListener('input', function () {
       savePumpSettings();
       updateSetNote();
+      // смена катетера/иглы — событие в журнал-хранилище
+      jCareRecord(id === 'pumpSet' ? 'catheter' : 'needle', getVal(id));
     });
   });
 
@@ -1415,6 +1416,13 @@
       saveSensor();
       updateSensorNote();
     });
+  });
+  // установка датчика — событие в журнал-хранилище (дата + время активации)
+  document.getElementById('sensorSet').addEventListener('input', function () {
+    jCareRecord('sensor', getVal('sensorSet'), getVal('sensorTime'));
+  });
+  document.getElementById('sensorTime').addEventListener('change', function () {
+    jCareRecord('sensor', getVal('sensorSet'), getVal('sensorTime'));
   });
 
   // ================= СПИСОК ПРОДУКТОВ =================
@@ -2318,9 +2326,17 @@
       .then(function () { btn.disabled = false; btn.textContent = '✓ Записать'; });
   }
 
+  // сворачивание/разворачивание карточки GitHub-хранилища
+  function toggleGhCard() {
+    var body = document.getElementById('ghBody');
+    var chev = document.getElementById('ghChevron');
+    var hidden = body.classList.toggle('hidden');
+    if (chev) chev.textContent = hidden ? '▸' : '▾';
+  }
+
   // ================= СОБЫТИЯ УХОДА: КАТЕТЕР, ИГЛА, ДАТЧИК =================
-  // Записываются в журнал-хранилище (AlinSN-sugar/journal-data) как записи
-  // с полем type; дата в настройках обновляется на «сегодня».
+  // Записываются в журнал-хранилище (AlinSN-sugar/journal-data) автоматически,
+  // когда меняется дата в настройках. Повторы одной и той же даты — не пишутся.
   var J_EVENT_LABELS = {
     catheter: '🔁 Смена катетера',
     needle: '🔁 Смена иглы',
@@ -2344,23 +2360,22 @@
       });
   }
 
-  function recordCareEvent(type) {
-    if (!J_EVENT_LABELS[type]) return;
-    var now = new Date();
-    function p(n) { return (n < 10 ? '0' : '') + n; }
-    var dateStr = now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate());
-    var timeStr = p(now.getHours()) + ':' + p(now.getMinutes());
-    if (type === 'catheter') {
-      setVal('pumpSet', dateStr); savePumpSettings(); updateSetNote();
-    } else if (type === 'needle') {
-      setVal('pumpNeedle', dateStr); savePumpSettings(); updateSetNote();
-    } else if (type === 'sensor') {
-      setVal('sensorSet', dateStr); setVal('sensorTime', timeStr);
-      saveSensor(); updateSensorNote();
-    }
+  function jCareRecord(type, dateStr, timeStr) {
+    if (!dateStr || !J_EVENT_LABELS[type]) return;
+    // защита от повторов: одна и та же дата записывается один раз
+    var last;
+    try { last = JSON.parse(localStorage.getItem('careEvents')) || {}; }
+    catch (e) { last = {}; }
+    var key = dateStr + ' ' + (timeStr || '');
+    if (last[type] === key) return;
+    last[type] = key;
+    try { localStorage.setItem('careEvents', JSON.stringify(last)); } catch (e) {}
+    var dt = timeStr ? new Date(dateStr + 'T' + timeStr)
+                     : new Date(dateStr + 'T00:00');
+    if (isNaN(dt.getTime())) return;
     var entry = {
       id: 'j' + Date.now(),
-      created_at: now.toISOString(),
+      created_at: dt.toISOString(),
       type: type,
       xe: null, ins: null, mode: null, items: [],
       note: ''
@@ -2925,8 +2940,20 @@
     setVal('jTime', p(now.getHours()) + ':' + p(now.getMinutes()));
     try { setVal('ghRepo', localStorage.getItem('ghRepo') || 'AlinSN-sugar/journal-data'); } catch (e) {}
     try { setVal('ghToken', localStorage.getItem('ghToken') || ''); } catch (e) {}
+    // свёрнутая карточка хранилища: в заголовке показываем репозиторий
+    var ghTitle = document.querySelector('#ghCard .card-title');
+    var ghName = document.createElement('span');
+    ghName.className = 'j-mode';
+    ghName.style.marginLeft = 'auto';
+    ghName.id = 'ghRepoHint';
+    ghTitle.appendChild(ghName);
+    function updateGhHint() {
+      ghName.textContent = getVal('ghRepo') || '';
+    }
+    updateGhHint();
     document.getElementById('ghRepo').addEventListener('input', function () {
       try { localStorage.setItem('ghRepo', getVal('ghRepo')); } catch (e) {}
+      updateGhHint();
     });
     document.getElementById('ghToken').addEventListener('input', function () {
       try { localStorage.setItem('ghToken', getVal('ghToken')); } catch (e) {}
