@@ -1376,8 +1376,19 @@
     document.getElementById(id).addEventListener('input', function () {
       savePumpSettings();
       updateSetNote();
-      // смена катетера/иглы — событие в журнал-хранилище
-      jCareRecord(id === 'pumpSet' ? 'catheter' : 'needle', getVal(id));
+      if (id === 'pumpSet') {
+        // катетер идёт в комплекте с иглой — обновляем и её той же датой
+        var d = getVal('pumpSet');
+        if (d && getVal('pumpNeedle') !== d) {
+          setVal('pumpNeedle', d);
+          savePumpSettings();
+          updateSetNote();
+          jCareRecord('needle', d);
+        }
+        jCareRecord('catheter', d);
+      } else {
+        jCareRecord('needle', getVal(id));
+      }
     });
   });
 
@@ -2906,6 +2917,16 @@
       localStorage.setItem('setVer', String(SETTINGS_VER));
     }
   } catch (e) { /* нет доступа к localStorage */ }
+  // Игла меняется вместе с катетером (она в комплекте) — её дата не может
+  // быть старше даты катетера. Если так вышло (например, катетер поменяли
+  // в старой версии приложения) — подтягиваем дату иглы молча.
+  try {
+    var cs = getVal('pumpSet'), ns = getVal('pumpNeedle');
+    if (cs && (!ns || ns < cs)) {
+      setVal('pumpNeedle', cs);
+      localStorage.setItem('pumpNeedle', cs);
+    }
+  } catch (e) {}
   updateSetNote();
   updateSensorNote();
   renderList();
