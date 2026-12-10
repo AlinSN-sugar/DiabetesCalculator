@@ -712,7 +712,7 @@
     </div>
     <!-- хранилище журнала -->
     <div class="card white" id="ghCard">
-      <div class="card-title" style="cursor:pointer" onclick="toggleGhCard()">🔑 GitHub-хранилище журнала <span id="ghChevron" style="color:#8E8E93">▸</span></div>
+      <div class="card-title" style="cursor:pointer;display:flex;align-items:baseline;white-space:nowrap" onclick="toggleGhCard()"><span>🔑 GitHub-хранилище</span> <span id="ghChevron" style="color:#8E8E93">▸</span><span id="ghRepoHint" style="margin-left:auto;font-size:11px;color:#8E8E93;overflow:hidden;text-overflow:ellipsis;min-width:0"></span></div>
       <div id="ghBody" class="hidden">
         <div class="field">
           <label>Приватный репозиторий</label>
@@ -2941,14 +2941,8 @@
     try { setVal('ghRepo', localStorage.getItem('ghRepo') || 'AlinSN-sugar/journal-data'); } catch (e) {}
     try { setVal('ghToken', localStorage.getItem('ghToken') || ''); } catch (e) {}
     // свёрнутая карточка хранилища: в заголовке показываем репозиторий
-    var ghTitle = document.querySelector('#ghCard .card-title');
-    var ghName = document.createElement('span');
-    ghName.className = 'j-mode';
-    ghName.style.marginLeft = 'auto';
-    ghName.id = 'ghRepoHint';
-    ghTitle.appendChild(ghName);
     function updateGhHint() {
-      ghName.textContent = getVal('ghRepo') || '';
+      document.getElementById('ghRepoHint').textContent = getVal('ghRepo') || '';
     }
     updateGhHint();
     document.getElementById('ghRepo').addEventListener('input', function () {
