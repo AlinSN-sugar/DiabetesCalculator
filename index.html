@@ -355,6 +355,8 @@
   .bg-card.warn-high { background: #FFF0EE; box-shadow: inset 0 0 0 1.5px rgba(255,59,48,.45); }
   .bg-card.warn-low  { background: #FFF4E5; box-shadow: inset 0 0 0 1.5px rgba(255,149,0,.5); }
   .bg-card.warn-old  { background: #FFFBEA; box-shadow: inset 0 0 0 1.5px rgba(255,204,0,.5); }
+  /* карточка журнала выше: график занимает больше места по высоте */
+  #jBgCard { min-height: 200px; }
 
   /* ---- синхронизация настроек ---- */
   .sync-row {
@@ -2982,7 +2984,7 @@
     }
     var t1 = now + (forecasts.length ? J_FC_HOURS * 3600 * 1000 : 0);
     var span = Math.max(t1 - t0, 60000);
-    var padL = 20, padR = 6, padT = 3, padB = 30;
+    var padL = 20, padR = 6, padT = 30, padB = 30; // сверху 30px — запас под заголовок карточки
     function X(t) { return padL + (t - t0) / span * (W - padL - padR); }
     // вертикальная шкала — как в Дневнике: окно центрировано на текущем сахаре, минимум ±7
     var vals = pts.map(function (e) { return e.sgv / MGDL_PER_MMOL; });
