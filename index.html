@@ -3000,7 +3000,7 @@
       // замораживаем прошедшую часть прежнего прогноза
       if (cur && cur.pts) {
         cur.pts.forEach(function (p) {
-          var k = Math.round(p[0] / 60000);
+          var k = Math.round(p[0] / 600000); // общая сетка 10 минут
           if (p[0] <= now && !seen[k]) { trail.push(p); seen[k] = 1; }
         });
       }
@@ -3034,9 +3034,11 @@
   // объединение следов: файл главнее (его точки остаются), локальные занимают
   // пробелы; хранится сутки
   function jFcMerge(remote, local) {
+    // ключ — общая сетка 10 минут: точки разных устройств совпадают по слотам,
+    // без сдвинутых сеток (иначе след превращается в пилу)
     var byKey = {};
-    local.forEach(function (p) { byKey[Math.round(p[0] / 60000)] = p; });
-    remote.forEach(function (p) { byKey[Math.round(p[0] / 60000)] = p; });
+    local.forEach(function (p) { byKey[Math.round(p[0] / 600000)] = p; });
+    remote.forEach(function (p) { byKey[Math.round(p[0] / 600000)] = p; });
     var nowT = Date.now();
     var out = [];
     for (var k in byKey) {
@@ -3187,13 +3189,18 @@
     else if (mmolLast < BG_LOW) fp.setAttribute('stroke', '#FF3B30');
     else fp.setAttribute('stroke', '#248A3D');
     svg.appendChild(fp);
-    // след прогноза — одна бледная линия «что обещали» до текущего момента
+    // след прогноза — одна бледная линия «что обещали» до текущего момента;
+    // сглаживание по трём точкам убирает зубцы от перестроек прогноза
     var trSeg = fcTrail.filter(function (p) { return p[0] >= t0 && p[0] <= now; });
     if (trSeg.length > 1) {
+      var trSm = trSeg.map(function (p, i) {
+        var a = trSeg[Math.max(0, i - 1)], c = trSeg[Math.min(trSeg.length - 1, i + 1)];
+        return [p[0], (a[1] + p[1] + c[1]) / 3];
+      });
       svg.appendChild(bgChartEl('polyline', {
-        points: trSeg.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' '),
-        'class': 'bg-forecast', 'stroke-opacity': .3,
-        'stroke-dasharray': '2,4', 'stroke-width': 1
+        points: trSm.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' '),
+        'class': 'bg-forecast', 'stroke-opacity': .22,
+        'stroke-dasharray': '1.5,3.5', 'stroke-width': 0.6
       }));
     }
     // прогноз — красный пунктир
