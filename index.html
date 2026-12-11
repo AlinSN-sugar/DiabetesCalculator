@@ -298,6 +298,9 @@
   .carbs3 input { margin-top: auto; }
   .carbs3 label { font-size: 10.5px; line-height: 1.25; white-space: nowrap; }
   .carbs3 input { padding: 10px 8px; font-size: 15px; }
+  /* подпись внутри поля (плейсхолдер вместо label) — мельче, чтобы влезала целиком */
+  .carbs3 input { padding-left: 6px; padding-right: 6px; }
+  .carbs3 input::placeholder { font-size: 10.5px; color: #8E8E93; }
   /* ===== настройки в стиле iOS Settings (компактно, столбцами) ===== */
   #settingsView .card { padding: 6px 12px 8px; margin-bottom: 10px; overflow: hidden; }
   #settingsView .card-title {
@@ -575,16 +578,13 @@
       <div class="card-title" style="white-space:nowrap;font-size:12.5px"><span>🥖 Введи для расчёта или выбери из Продуктов</span><button class="meal-clear hidden" id="jCarbsClearBtn" onclick="jClearFree()" title="Очистить поля">🗑</button></div>
       <div class="carbs-row carbs3">
         <div class="field">
-          <label>Углеводов в 100 г, г</label>
-          <input id="jCarbs" type="text" inputmode="decimal" placeholder="напр., 60">
+          <input id="jCarbs" type="text" inputmode="decimal" placeholder="Углеводов в 100 г, г">
         </div>
         <div class="field">
-          <label>Вес порции, г</label>
-          <input id="jWeight" type="text" inputmode="decimal" placeholder="напр., 250">
+          <input id="jWeight" type="text" inputmode="decimal" placeholder="Вес порции, г">
         </div>
         <div class="field">
-          <label>ГИ 0–100 (необяз.)</label>
-          <input id="jGi" type="text" inputmode="decimal" placeholder="напр., 55">
+          <input id="jGi" type="text" inputmode="decimal" placeholder="ГИ 0–100 (необяз.)">
         </div>
       </div>
     </div>
