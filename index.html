@@ -523,6 +523,7 @@
     </div>
 
     <div class="gi-hint hidden" id="doseHint"></div>
+    <div class="gi-hint hidden" id="corrHint" style="margin-top:6px"></div>
 
     <div class="formula" id="formula">Введите углеводы, чтобы увидеть расчёт</div>
   </div>
@@ -1249,19 +1250,56 @@
     }
   }
 
-  // Болюс на снижение до целевого сахара: (текущий − цель) ÷ чувствительность
+  // Кривая действия инсулина: доля отработавшего к минуту t (пик ~100 мин,
+  // к концу DIA — 1). Используется в прогнозе и в расчёте активного инсулина.
+  function insulinAction(t) {
+    var u = t / 50;
+    return 1 - (1 + u + u * u / 2) * Math.exp(-u);
+  }
+
+  // Активный инсулин (IOB): остаток доз из журнала за DIA часов.
+  // Каждая доза учитывается той же кривой, что и прогноз: сколько ей
+  // ещё осталось отработать к текущему моменту.
+  function iobUnits() {
+    var diaMin = (parseNum(getVal('pumpDia')) || 4.5) * 60;
+    var now = Date.now();
+    var total = 0;
+    (jLastEntries || []).forEach(function (t) {
+      if (!(t.ins > 0)) return;
+      var age = (now - new Date(t.created_at).getTime()) / 60000;
+      if (age < 0 || age >= diaMin) return;
+      total += t.ins * (1 - insulinAction(age) / insulinAction(diaMin));
+    });
+    return total;
+  }
+
+  // Болюс на снижение до целевого сахара: (текущий − цель) ÷ чувствительность,
+  // минус активный инсулин из журнала (не меньше 0)
   function updateCorr(bgMmol) {
     var el = document.getElementById('corr');
     var target = parseNum(document.getElementById('target').value);
     var isf = parseNum(document.getElementById('isf').value) || ISF_DEFAULT;
+    var hint = document.getElementById('corrHint');
     if (bgMmol === null || bgMmol === undefined || target === null || !(isf > 0)) {
       el.textContent = '—';
       markTile('corr');
+      if (hint) hint.classList.add('hidden');
       return;
     }
-    var corr = (bgMmol - target) / isf;
+    var iob = iobUnits();
+    var corr = (bgMmol - target) / isf - iob;
     el.textContent = corr > 0 ? fmt(corr) : '0';
     markTile('corr');
+    if (hint) {
+      if (iob > 0.05) {
+        hint.textContent = corr > 0
+          ? '💤 Активный инсулин ~' + fmt(iob) + ' ед вычтен из болюса'
+          : '💤 Активный инсулин ~' + fmt(iob) + ' ед — подкол не нужен';
+        hint.classList.remove('hidden');
+      } else {
+        hint.classList.add('hidden');
+      }
+    }
   }
 
   // коэффициент «Инсулина на 1 ХЕ» по текущему времени
@@ -1765,15 +1803,11 @@
     // длительность усвоения углеводов по GI
     var gi = forecastData.gi;
     var D = (gi === undefined || gi === null) ? 165 : (gi >= 70 ? 105 : (gi >= 56 ? 165 : 210));
-    var tauC = D / 3, tauI = 50; // минуты
+    var tauC = D / 3; // минуты
     function absorbed(t) { return 1 - (1 + t / tauC) * Math.exp(-t / tauC); }
-    function insulinRaw(t) { // быстрый аналог: задержка всасывания, пик ~100 мин
-      var u = t / tauI;
-      return 1 - (1 + u + u * u / 2) * Math.exp(-u);
-    }
     // нормировка: к концу DIA (4,5 ч) инсулин полностью отработал
-    var gDia = insulinRaw(270);
-    function insulin(t) { return insulinRaw(t) / gDia; }
+    var gDia = insulinAction(270);
+    function insulin(t) { return insulinAction(t) / gDia; }
     var pts = [];
     for (var m = 0; m <= FORECAST_HOURS * 60; m += 10) {
       var bg = startMmol + total * (absorbed(m) - insulin(m));
@@ -2474,6 +2508,9 @@
             renderJournalChart(all);
             renderDayStats(all);
             renderJList(all);
+            // плитка корректировки учитывает свежий активный инсулин
+            var last = (journalBgData || []).find(function (e) { return e.sgv !== undefined; });
+            if (last) updateCorr(last.sgv / MGDL_PER_MMOL);
           });
       });
     })
@@ -2697,13 +2734,9 @@
     // один сводный прогноз: от текущего сахара, с наложением остаточного
     // действия всех записей горизонта — еда и инсулин учитываются вместе
     var isf = parseNum(getVal('isf')) || ISF_DEFAULT;
-    var tauC = 55, tauI = 50; // усреднённая кривая усвоения углеводов
+    var tauC = 55; // усреднённая кривая усвоения углеводов
     function absorbed(t) { return 1 - (1 + t / tauC) * Math.exp(-t / tauC); }
-    function insulinRaw(t) {
-      var u = t / tauI;
-      return 1 - (1 + u + u * u / 2) * Math.exp(-u);
-    }
-    var gDia = insulinRaw(270);
+    var gDia = insulinAction(270);
     var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
     // действующие записи: сделанные не позже 4,5 ч назад
     var acting = [];
@@ -2733,7 +2766,7 @@
         acting.forEach(function (a) {
           var dt = (t - a.te) / 60000;
           if (dt <= 0) return;
-          bg += a.carb * absorbed(dt) - a.ins * insulinRaw(dt) / gDia;
+          bg += a.carb * absorbed(dt) - a.ins * insulinAction(dt) / gDia;
         });
         fc.push({ t: t, mmol: Math.min(Math.max(bg, 1), 35) });
       }
@@ -3107,6 +3140,7 @@
   renderMeal();
   recalc();
   refreshBg();
+  loadJournal(); // записи нужны и на Мониторе: активный инсулин для корректировки
   // ---- синхронизация и защита ----
   // false — карточка «☁ Синхронизация» скрыта и сервер не опрашивается
   // (вернуть: поставить true и поднять версию кэша в sw.js)
