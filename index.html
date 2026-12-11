@@ -406,6 +406,28 @@
     border-radius: 14px; padding: 10px 12px; margin-bottom: 14px;
     font-size: 13px; line-height: 1.45; color: #000;
   }
+  /* полноэкранный отчёт за сутки (внутри приложения, без всплывающих окон) */
+  #reportOverlay {
+    position: fixed; inset: 0; background: #fff; z-index: 1000;
+    overflow-y: auto; -webkit-overflow-scrolling: touch; display: none;
+  }
+  #reportOverlay.show { display: block; }
+  #reportToolbar {
+    position: sticky; top: 0; background: #fff; padding: 8px 10px;
+    display: flex; gap: 8px; justify-content: flex-end;
+    box-shadow: 0 1px 4px rgba(0,0,0,.12); z-index: 2;
+  }
+  #reportToolbar button {
+    font-size: 14px; font-weight: 700; padding: 8px 14px;
+    border-radius: 9px; border: none; cursor: pointer;
+  }
+  #reportClose { background: rgba(118,118,128,.14); color: #3C3C43; }
+  #reportPrint { background: #248A3D; color: #fff; }
+  @media print {
+    body > *:not(#reportOverlay) { display: none !important; }
+    #reportOverlay { position: static; overflow: visible; display: block !important; }
+    #reportToolbar { display: none !important; }
+  }
   .low-banner.warn { background: #FFF4E5; box-shadow: inset 0 0 0 1.5px rgba(255,149,0,.5); }
   .low-banner.crit { background: #FFF0EE; box-shadow: inset 0 0 0 1.5px rgba(255,59,48,.45); }
   .low-banner b.low-xe { font-size: 17px; color: #FF9500; }
@@ -2853,11 +2875,10 @@
     }
     var dayDate = new Date(now).toLocaleDateString('ru-RU');
     var genDate = new Date().toLocaleString('ru-RU');
-    return '<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">' +
-      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-      '<title>Отчёт за сутки ' + dayDate + '</title><style>' +
-      '@page { size: A4; margin: 9mm; }' +
-      "body { font-family: 'Segoe UI', Arial, sans-serif; color: #1c1c1e; font-size: 13px; margin: 0; padding: 10px; }" +
+    return '<style>' +
+      "@page { size: A4; margin: 9mm; }" +
+      "body { font-family: 'Segoe UI', Arial, sans-serif; color: #1c1c1e; font-size: 13px; margin: 0; }" +
+      '#reportBody { padding: 10px 12px 20px; }' +
       'h1 { font-size: 17px; margin: 0 0 2px; } h2 { font-size: 14px; margin: 12px 0 4px; }' +
       ".sub { color: #8E8E93; font-size: 10.5px; margin-bottom: 6px; }" +
       'table { border-collapse: collapse; width: 100%; margin: 5px 0; }' +
@@ -2865,10 +2886,7 @@
       'th { background: #f2f2f7; }' +
       '.miss { color: #FF3B30; font-weight: 700; }' +
       ".note { background: #f2f2f7; border-radius: 6px; padding: 7px 10px; margin: 5px 0; }" +
-      "@media print { body { padding: 0; } .noprint { display: none; } }" +
-      '</style></head><body>' +
-      '<div class="noprint" style="text-align:right;margin-bottom:4px">' +
-      '<button onclick="window.print()" style="font-size:15px;padding:8px 14px;border-radius:8px;border:none;background:#248A3D;color:#fff;font-weight:700">🖨 Печать / Сохранить PDF</button></div>' +
+      '</style>' +
       '<h1>Отчёт за сутки — ' + dayDate + '</h1>' +
       "<div class='sub'>Калькулятор диабетика · журнал + датчик Libre 2 (Nightscout) · сформирован " + genDate + '</div>' +
       "<div class='note'><b>Время в диапазоне:</b> <span class='miss'>" + pc(low) + '%</span> ниже 4 · ' +
@@ -2891,14 +2909,14 @@
   }
 
   function openDayReport() {
-    var w = window.open('', '_blank');
-    if (!w) {
-      alert('Разрешите всплывающие окна — отчёт открывается в новой вкладке.');
-      return;
-    }
-    w.document.open();
-    w.document.write(dayReportHtml());
-    w.document.close();
+    document.getElementById('reportBody').innerHTML = dayReportHtml();
+    document.getElementById('reportOverlay').classList.add('show');
+    window.scrollTo(0, 0);
+  }
+
+  function closeDayReport() {
+    document.getElementById('reportOverlay').classList.remove('show');
+    document.getElementById('reportBody').innerHTML = '';
   }
 
   function renderJournalChart(entries) {
@@ -3409,5 +3427,12 @@
     if (lastBgData) renderBgChart(lastBgData);
   });
 </script>
+<div id="reportOverlay">
+  <div id="reportToolbar">
+    <button id="reportClose" onclick="closeDayReport()">✕ Закрыть</button>
+    <button id="reportPrint" onclick="window.print()">🖨 Печать / Сохранить PDF</button>
+  </div>
+  <div id="reportBody"></div>
+</div>
 </body>
 </html>
