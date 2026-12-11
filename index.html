@@ -627,6 +627,12 @@
 
     <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
 
+    <!-- список записей (сворачивается, состояние — в localStorage jListFold) -->
+    <div class="card white">
+      <div class="card-title" style="cursor:pointer" onclick="toggleJList()"><span class="j-chev" id="jListChev">▸</span> <span>📜 Записи</span> <button class="meal-clear" id="jReloadBtn" onclick="event.stopPropagation(); loadJournal(true)" title="Обновить">🔄</button></div>
+      <div id="jListBody" class="hidden"><div id="jList"><div class="note">загрузка…</div></div></div>
+    </div>
+
     <!-- анализ за сутки (сворачивается, состояние — в localStorage jStatsFold) -->
     <div class="card white">
       <div class="card-title" style="cursor:pointer" onclick="toggleJStats()"><span class="j-chev" id="jStatsChev">▸</span> <span>📊 Анализ за сутки</span> <button class="meal-clear" onclick="event.stopPropagation(); openDayReport()" title="Отчёт для печати (PDF)">📄</button></div>
@@ -638,12 +644,6 @@
         </div>
         <div class="note" id="jStatsNote">считаю…</div>
       </div>
-    </div>
-
-    <!-- список записей (сворачивается, состояние — в localStorage jListFold) -->
-    <div class="card white">
-      <div class="card-title" style="cursor:pointer" onclick="toggleJList()"><span class="j-chev" id="jListChev">▸</span> <span>📜 Записи</span> <button class="meal-clear" id="jReloadBtn" onclick="event.stopPropagation(); loadJournal(true)" title="Обновить">🔄</button></div>
-      <div id="jListBody" class="hidden"><div id="jList"><div class="note">загрузка…</div></div></div>
     </div>
   </div>
 
