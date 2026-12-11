@@ -2566,7 +2566,8 @@
     var W = Math.max(100, Math.round(rect.width));
     var H = Math.max(60, Math.round(rect.height));
     svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-    // прогнозные кривые для каждой записи с инсулином или едой
+    // один сводный прогноз: от текущего сахара, с наложением остаточного
+    // действия всех записей горизонта — еда и инсулин учитываются вместе
     var isf = parseNum(getVal('isf')) || ISF_DEFAULT;
     var tauC = 55, tauI = 50; // усреднённая кривая усвоения углеводов
     function absorbed(t) { return 1 - (1 + t / tauC) * Math.exp(-t / tauC); }
@@ -2575,23 +2576,36 @@
       return 1 - (1 + u + u * u / 2) * Math.exp(-u);
     }
     var gDia = insulinRaw(270);
-    var forecasts = [];
+    var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
+    // собираем действующие записи: сделанные не позже 4,5 ч назад
+    var acting = [];
     entries.forEach(function (t) {
       if (!t.ins && !t.xe) return;
       var te = new Date(t.created_at).getTime();
       if (te > now) return;
-      var s0 = jSugarAt(pts, te);
-      if (s0 === null) return;
+      var age = (now - te) / 60000;
+      if (age >= J_FC_HOURS * 60) return;   // действие уже закончилось
       var carbAmp = (t.xe || 0) * raisePerXe();   // на сколько поднимет еда, ммоль
       var insAmp = (t.ins || 0) * isf;            // на сколько снизит инсулин, ммоль
       if (!(carbAmp > 0) && !(insAmp > 0)) return;
-      var curve = [];
-      for (var m = 0; m <= J_FC_HOURS * 60; m += 10) {
-        var bg = s0 + carbAmp * absorbed(m) - insAmp * insulinRaw(m) / gDia;
-        curve.push({ t: te + m * 60000, mmol: Math.min(Math.max(bg, 1), 35) });
-      }
-      forecasts.push(curve);
+      acting.push({ age: age, carb: carbAmp, ins: insAmp });
     });
+    var forecasts = [];
+    if (acting.length) {
+      // кривая от «сейчас»: прибавляем только ещё не отработавшую часть
+      // каждой записи — так еда и инсулин влияют друг на друга автоматически
+      var fc = [];
+      for (var m = 0; m <= J_FC_HOURS * 60; m += 10) {
+        var bg = mmolLast;
+        acting.forEach(function (a) {
+          var dt = a.age + m;
+          bg += a.carb * (absorbed(dt) - absorbed(a.age))
+              - a.ins * (insulinRaw(dt) - insulinRaw(a.age)) / gDia;
+        });
+        fc.push({ t: now + m * 60000, mmol: Math.min(Math.max(bg, 1), 35) });
+      }
+      forecasts.push(fc);
+    }
     var t1 = now + (forecasts.length ? J_FC_HOURS * 3600 * 1000 : 0);
     var span = Math.max(t1 - t0, 60000);
     var padL = 20, padR = 6, padT = 3, padB = 30;
@@ -2599,7 +2613,6 @@
     // вертикальная шкала — как в Дневнике: окно центрировано на текущем сахаре, минимум ±7
     var vals = pts.map(function (e) { return e.sgv / MGDL_PER_MMOL; });
     forecasts.forEach(function (c) { c.forEach(function (p) { vals.push(p.mmol); }); });
-    var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
     var dMin = Math.min.apply(null, vals.concat([4]));
     var dMax = Math.max.apply(null, vals.concat([10]));
     var half = Math.max((dMax - dMin) / 2 + 2, 7);
