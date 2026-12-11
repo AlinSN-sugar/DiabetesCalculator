@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Отчёт за сутки</title>
+<style>
+  @page { size: A4; margin: 9mm; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #1c1c1e; font-size: 13px; margin: 0; }
+  h1 { font-size: 17px; margin: 0 0 2px; }
+  h2 { font-size: 14px; margin: 12px 0 4px; }
+  .sub { color: #8E8E93; font-size: 10.5px; margin-bottom: 6px; }
+  table { border-collapse: collapse; width: 100%; margin: 5px 0; }
+  th, td { border: 1px solid #d1d1d6; padding: 4px 7px; text-align: left; font-size: 12px; }
+  th { background: #f2f2f7; font-weight: 600; }
+  .miss { color: #FF3B30; font-weight: 700; }
+  .note { background: #f2f2f7; border-radius: 6px; padding: 7px 10px; margin: 5px 0; }
+  svg text { font-family: 'Segoe UI', Arial, sans-serif; }
+  .wait { padding: 40px; text-align: center; color: #8E8E93; }
+</style>
+</head>
+<body>
+<div class="wait" id="wait">загружаю данные…</div>
+
+<script>
+// ===== НАСТРОЙКИ (правьте при необходимости) =====
+var NS_URL   = 'https://alinsn.nightaps.com';
+var GH_REPO  = 'AlinSN-sugar/journal-data';
+var ISF      = 10;    // чувствительность, ммоль на ед
+var TARGET   = 6;     // целевой сахар
+var PER_XE   = 12;    // г углеводов на 1 ХЕ
+var INSPXE_M = 1.0;   // коэффициент 07:01–10:00
+var INSPXE_D = 0.7;   // 10:01–17:00
+var INSPXE_E = 0.6;   // 17:01–07:00
+var HOURS    = 24;    // охват отчёта, часов
+// =================================================
+
+var q = {};
+location.search.slice(1).split('&').forEach(function (p) {
+  var kv = p.split('='); q[kv[0]] = decodeURIComponent(kv[1] || '');
+});
+var TOKEN = q.t || localStorage.getItem('reportToken') || '';
+if (q.t) localStorage.setItem('reportToken', q.t);
+var NOW = Date.now(), T0 = NOW - HOURS * 3600 * 1000;
+
+function p2(n) { return (n < 10 ? '0' : '') + n; }
+function clock(ms) { var d = new Date(ms); return p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+function fmt(v) { return (Math.round(v * 10) / 10).toString().replace('.', ','); }
+function esc(s) { return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function insPerXeAt(ms) {
+  var d = new Date(ms), m = d.getHours() * 60 + d.getMinutes();
+  if (m >= 421 && m <= 600) return INSPXE_M;
+  if (m >= 601 && m <= 1020) return INSPXE_D;
+  return INSPXE_E;
+}
+
+function ghJson(url, token) {
+  return fetch(url, { headers: token ? { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' } : {} })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+}
+
+Promise.all([
+  fetch(NS_URL + '/api/v1/entries.json?count=320').then(function (r) { return r.json(); }),
+  ghJson('https://api.github.com/repos/' + GH_REPO + '/contents/journal.json', TOKEN)
+]).then(function (res) {
+  var bg = res[0].filter(function (e) { return e.sgv; })
+    .map(function (e) { return { t: +e.date, v: Math.round(e.sgv / 18 * 100) / 100 }; })
+    .filter(function (e) { return e.t >= T0 - 20 * 60000 && e.t <= NOW; })
+    .sort(function (a, b) { return a.t - b.t; });
+  var gh = res[1];
+  var json = decodeURIComponent(escape(atob(gh.content.replace(/\s/g, ''))));
+  var entries = JSON.parse(json).entries.map(function (e) {
+    return { ms: new Date(e.created_at).getTime(), xe: e.xe || 0, ins: e.ins || 0,
+             recIns: e.recIns || null, mode: e.mode || '', note: e.note || '' };
+  }).filter(function (e) { return e.ms >= T0 && e.ms <= NOW; })
+    .sort(function (a, b) { return a.ms - b.ms; });
+
+  function sugarAt(ms) {
+    if (bg.length < 2) return null;
+    if (ms < bg[0].t - 20 * 60000 || ms > bg[bg.length - 1].t + 20 * 60000) return null;
+    for (var i = 0; i < bg.length - 1; i++) {
+      var a = bg[i], b = bg[i + 1];
+      if (ms >= a.t && ms <= b.t) {
+        if (b.t === a.t) return a.v;
+        return Math.round((a.v + (b.v - a.v) * (ms - a.t) / (b.t - a.t)) * 10) / 10;
+      }
+    }
+    return bg[bg.length - 1].v;
+  }
+  function recDose(e) {
+    if (e.recIns) return e.recIns;
+    var rec = e.xe > 0 ? e.xe * insPerXeAt(e.ms) : 0;
+    var s = sugarAt(e.ms);
+    if (s !== null && s > TARGET) rec += (s - TARGET) / ISF;
+    return rec > 0 ? Math.round(rec * 10) / 10 : null;
+  }
+
+  // --- статистика ---
+  var vals = bg.map(function (e) { return e.v; });
+  var n = Math.max(1, vals.length), low = 0, inR = 0, high = 0, sum = 0, nightSum = 0, nightCnt = 0;
+  vals.forEach(function (v) {
+    sum += v;
+    if (v < 4) low++; else if (v > 10) high++; else inR++;
+  });
+  bg.forEach(function (e) { if (new Date(e.t).getHours() < 6) { nightSum += e.v; nightCnt++; } });
+  var pc = function (k) { return Math.round(k / n * 100); };
+  var totXe = 0, totIns = 0, meals = 0;
+  entries.forEach(function (e) { if (e.xe > 0) { meals++; totXe += e.xe; } if (e.ins > 0) totIns += e.ins; });
+
+  // --- таблица событий ---
+  var rows = entries.map(function (e) {
+    var s = sugarAt(e.ms);
+    var what = e.xe > 0 ? ('приём ' + fmt(e.xe) + ' ХЕ' + (e.ins <= 0 ? ' (без подкола)' : ''))
+             : (e.ins > 0 ? 'подкол' : 'запись');
+    if (e.mode && e.mode !== 'normal') what += ' (' + e.mode + ')';
+    if (e.note) what += ' — ' + esc(e.note);
+    var rec = recDose(e);
+    return '<tr><td>' + clock(e.ms) + '</td><td>' + (s === null ? '—' : fmt(s)) + '</td><td>' + what +
+           '</td><td>' + (rec ? fmt(rec) + ' ед' : '—') + ' → ' +
+           (e.ins > 0 ? "<span class='miss'>" + fmt(e.ins) + ' ед</span>' : '—') + '</td></tr>';
+  }).join('');
+
+  // --- график ---
+  var chart = '';
+  if (bg.length >= 2) {
+    var W = 740, H = 300, padL = 28, padR = 34, padT = 14, padB = 22;
+    var vMax = Math.max(22, Math.ceil(Math.max.apply(null, vals)) + 1);
+    function SX(ms) { return (padL + (ms - T0) / (NOW - T0) * (W - padL - padR)).toFixed(1); }
+    function SY(v) { return (padT + (1 - (v - 4) / (vMax - 4)) * (H - padT - padB)).toFixed(1); }
+    var s = [];
+    for (var v = 4; v <= vMax; v += 2) {
+      s.push("<line x1='" + padL + "' y1='" + SY(v) + "' x2='" + (W - padR) + "' y2='" + SY(v) +
+        "' stroke='" + (v === 4 || v === 10 ? '#c7c7cc' : '#ebebf0') + "'/>");
+      s.push("<text x='" + (padL - 4) + "' y='" + (+SY(v) + 3) + "' font-size='9' fill='#8E8E93' text-anchor='end'>" + v + '</text>');
+    }
+    var d0 = new Date(T0); d0.setHours(0, 0, 0, 0);
+    for (var h = d0.getTime(); h <= NOW; h += 4 * 3600 * 1000) {
+      s.push("<line x1='" + SX(h) + "' y1='" + SY(4) + "' x2='" + SX(h) + "' y2='" + (H - padB) + "' stroke='#ebebf0'/>");
+      s.push("<text x='" + SX(h) + "' y='" + (H - 6) + "' font-size='9' fill='#8E8E93' text-anchor='middle'>" + clock(h) + '</text>');
+    }
+    s.push("<polyline points='" + bg.map(function (e) { return SX(e.t) + ',' + SY(e.v); }).join(' ') +
+      "' fill='none' stroke='#FF9500' stroke-width='2' stroke-linecap='round'/>");
+    // пики: локальный максимум за ±30 мин, заметность ≥1, не ближе 60 мин
+    var peaks = [];
+    for (var i = 3; i < bg.length - 3; i++) {
+      var wmin = 99, wmax = 0;
+      for (var j = i - 3; j <= i + 3; j++) { wmin = Math.min(wmin, bg[j].v); wmax = Math.max(wmax, bg[j].v); }
+      if (bg[i].v === wmax && bg[i].v - wmin >= 1) peaks.push(bg[i]);
+    }
+    peaks.sort(function (a, b) { return b.v - a.v; });
+    var kept = [];
+    peaks.forEach(function (p) {
+      var ok = kept.every(function (k) { return Math.abs(k.t - p.t) >= 60 * 60000; });
+      if (ok && kept.length < 4) kept.push(p);
+    });
+    kept.forEach(function (p) {
+      s.push("<circle cx='" + SX(p.t) + "' cy='" + SY(p.v) + "' r='2.8' fill='#FF3B30'/>");
+      s.push("<text x='" + SX(p.t) + "' y='" + (+SY(p.v) - 6) + "' font-size='10' fill='#FF3B30' font-weight='700' text-anchor='middle'>" + fmt(p.v) + '</text>');
+    });
+    // ожидание по коэффициентам
+    if (entries.length) {
+      var first = entries[0].ms;
+      var sBase = sugarAt(first - 2 * 60000); if (sBase === null) sBase = bg[0].v;
+      var gDia = 0.995, expPts = [];
+      for (var m = first; m <= NOW; m += 10 * 60000) {
+        var bgv = sBase;
+        entries.forEach(function (e) {
+          var dt = (m - e.ms) / 60000;
+          if (dt <= 0) return;
+          if (e.xe > 0) bgv += e.xe * ISF * insPerXeAt(e.ms) * (1 - (1 + dt / 55) * Math.exp(-dt / 55));
+          if (e.ins > 0) { var u = dt / 50; bgv -= e.ins * ISF * (1 - (1 + u + u * u / 2) * Math.exp(-u)) / gDia; }
+        });
+        expPts.push(SX(m) + ',' + SY(Math.min(35, Math.max(1, bgv))));
+      }
+      s.push("<polyline points='" + expPts.join(' ') + "' fill='none' stroke='#FF3B30' stroke-width='1.4' stroke-dasharray='5 4'/>");
+    }
+    entries.forEach(function (e) {
+      if (e.ins <= 0) return;
+      var sy = sugarAt(e.ms); if (sy === null) return;
+      s.push("<circle cx='" + SX(e.ms) + "' cy='" + SY(sy) + "' r='3.5' fill='" + (e.xe > 0 ? '#5856D6' : '#007AFF') + "'/>");
+    });
+    chart = "<h2>График (" + HOURS + " ч): факт, ожидание по коэффициентам, пики</h2>" +
+      "<svg style='width:100%;height:auto' viewBox='0 0 740 300'>" + s.join('') + '</svg>' +
+      "<div class='sub'>🟠 сахар · – – ожидание по коэффициентам из записей журнала · 🔴 пики · 🔵 подкол · 🟣 подкол с едой</div>";
+  }
+
+  var dayDate = new Date(NOW).toLocaleDateString('ru-RU');
+  var genDate = new Date().toLocaleString('ru-RU');
+  var stats = 'ср. <b>' + fmt(sum / n) + '</b> · мин ' + fmt(Math.min.apply(null, vals)) +
+    ' · макс ' + fmt(Math.max.apply(null, vals)) +
+    (nightCnt > 5 ? ' · ночь ср. ' + fmt(nightSum / nightCnt) : '') +
+    ' · приёмов ' + meals + ' (' + fmt(totXe) + ' ХЕ) · ' + fmt(totIns) + ' ед';
+
+  document.body.innerHTML =
+    '<h1>Отчёт за сутки — ' + dayDate + '</h1>' +
+    "<div class='sub'>Калькулятор диабетика · журнал + датчик Libre 2 (Nightscout) · сформирован " + genDate + '</div>' +
+    "<div class='note'><b>Время в диапазоне:</b> <span class='miss'>" + pc(low) + '%</span> ниже 4 · ' +
+    "<b style='color:#248A3D'>" + pc(inR) + "%</b> в диапазоне 4–10 · " +
+    "<b style='color:#FF9500'>" + pc(high) + '%</b> выше 10 · ' + stats + '</div>' +
+    '<h2>События (рекомендовано → введено)</h2>' +
+    "<table><tr><th style='width:50px'>Время</th><th style='width:50px'>Сахар</th><th>Событие</th><th style='width:26%'>Рекомендовано → введено</th></tr>" +
+    (rows || "<tr><td colspan='4'>записей за сутки нет</td></tr>") + '</table>' +
+    chart +
+    "<div class='note'><b>Как читать отчёт:</b> колонка «Рекомендовано» — расчёт приложения на момент записи " +
+    '(еда по коэффициенту времени + корректировка по сахару). Если введено меньше — сахар, скорее всего, ' +
+    'пойдёт выше ожидания: сравнивайте пунктир ожидания с оранжевым фактом.</div>';
+  document.title = 'Отчёт за сутки ' + dayDate;
+}).catch(function (err) {
+  document.getElementById('wait').textContent = 'Не удалось загрузить данные: ' + (err && err.message ? err.message : err) +
+    '. Проверьте связь, токен (файл token.txt) и доступ к репозиторию.';
+});
+</script>
+</body>
+</html>
