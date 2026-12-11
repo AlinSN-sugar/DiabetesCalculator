@@ -2969,6 +2969,25 @@
     document.getElementById('reportBody').innerHTML = '';
   }
 
+  // история прогнозов (localStorage jFcHist): каждый показанный прогноз
+  // запоминается; его прошедшая часть остаётся на графике бледной линией —
+  // сравнение «что обещали → что стало» по настоящим прогнозам, не моделью
+  function jFcLoad() {
+    try { return JSON.parse(localStorage.getItem('jFcHist') || '[]'); }
+    catch (e) { return []; }
+  }
+  function jFcSave(fc) {
+    try {
+      var now = Date.now();
+      var hist = jFcLoad().filter(function (s) { return now - s.ts < 24 * 3600 * 1000; });
+      // не чаще раза в 10 минут — чтобы не забивать хранилище
+      if (hist.length && now - hist[hist.length - 1].ts < 10 * 60000) return;
+      hist.push({ ts: now, pts: fc.map(function (p) { return [p.t, Math.round(p.mmol * 100) / 100]; }) });
+      while (hist.length > 60) hist.shift();
+      localStorage.setItem('jFcHist', JSON.stringify(hist));
+    } catch (e) { }
+  }
+
   function renderJournalChart(entries) {
     var svg = document.getElementById('jChart');
     if (!svg) return;
@@ -3010,40 +3029,27 @@
     });
     var forecasts = [];
     if (acting.length) {
-      // задняя часть: модель от факта в начале окна через все записи окна —
-      // бледная линия, показывает дрейф модели относительно факта
-      var sBase = jSugarAt(pts, t0);
-      if (sBase === null) sBase = mmolLast;
-      var fc = [];
-      for (var t = t0; t <= now; t += 600000) {
-        var bg = sBase;
-        acting.forEach(function (a) {
-          var dt = (t - a.te) / 60000;
-          if (dt <= 0) return;
-          bg += a.carb * absorbed(dt) - a.ins * insulinAction(dt) / gDia;
-        });
-        fc.push({ t: t, mmol: Math.min(Math.max(bg, 1), 35) });
-      }
-      if (fc.length > 1) forecasts.push(fc);
-      // будущая часть: от текущего сахара — только остаточное действие
-      // записей, которые ещё работают (моложе 4,5 ч), как раньше
+      // прогноз вперёд: от текущего сахара — остаточное действие свежих записей
       var fresh = acting.filter(function (a) { return now - a.te < J_FC_HOURS * 60 * 60000; });
       if (fresh.length) {
-        var fc2 = [{ t: now, mmol: mmolLast }];
+        var fc = [{ t: now, mmol: mmolLast }];
         var tEnd = now + J_FC_HOURS * 3600 * 1000;
-        for (var t2 = now + 600000; t2 <= tEnd; t2 += 600000) {
-          var bg2 = mmolLast;
+        for (var t = now + 600000; t <= tEnd; t += 600000) {
+          var bg = mmolLast;
           fresh.forEach(function (a) {
-            var dt = (t2 - a.te) / 60000;
+            var dt = (t - a.te) / 60000;
             var dtn = (now - a.te) / 60000;
-            bg2 += a.carb * (absorbed(dt) - absorbed(dtn))
+            bg += a.carb * (absorbed(dt) - absorbed(dtn))
                  - a.ins * (insulinAction(dt) - insulinAction(dtn)) / gDia;
           });
-          fc2.push({ t: t2, mmol: Math.min(Math.max(bg2, 1), 35) });
+          fc.push({ t: t, mmol: Math.min(Math.max(bg, 1), 35) });
         }
-        forecasts.push(fc2);
+        forecasts.push(fc);
+        jFcSave(fc); // прогноз запоминается: когда время пройдёт, останется на графике
       }
     }
+    // сохранённые прошлые прогнозы — их прошедшая часть остаётся на графике
+    var fcHist = jFcLoad();
     var t1 = now + (forecasts.length ? J_FC_HOURS * 3600 * 1000 : 0);
     var span = Math.max(t1 - t0, 60000);
     var padL = 20, padR = 6, padT = 30, padB = 30; // сверху 30px — запас под заголовок карточки
@@ -3051,6 +3057,9 @@
     // вертикальная шкала — как в Дневнике: окно центрировано на текущем сахаре, минимум ±7
     var vals = pts.map(function (e) { return e.sgv / MGDL_PER_MMOL; });
     forecasts.forEach(function (c) { c.forEach(function (p) { vals.push(p.mmol); }); });
+    fcHist.forEach(function (s) {
+      s.pts.forEach(function (p) { if (p[0] >= t0 && p[0] <= now) vals.push(p[1]); });
+    });
     var dMin = Math.min.apply(null, vals.concat([4]));
     var dMax = Math.max.apply(null, vals.concat([10]));
     var half = Math.max((dMax - dMin) / 2 + 2, 7);
@@ -3104,7 +3113,19 @@
     else if (mmolLast < BG_LOW) fp.setAttribute('stroke', '#FF3B30');
     else fp.setAttribute('stroke', '#248A3D');
     svg.appendChild(fp);
-    // прогноз — красный пунктир; часть модели до «сейчас» — бледная
+    // сохранённые прошлые прогнозы: их часть до «сейчас» — бледная линия
+    // «что обещали», поверх неё виден оранжевый факт «что стало»
+    fcHist.forEach(function (s) {
+      var seg = s.pts.filter(function (p) { return p[0] >= t0 && p[0] <= now; });
+      if (seg.length > 1) {
+        svg.appendChild(bgChartEl('polyline', {
+          points: seg.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' '),
+          'class': 'bg-forecast', 'stroke-opacity': .3,
+          'stroke-dasharray': '2,4'
+        }));
+      }
+    });
+    // прогноз — красный пунктир
     forecasts.forEach(function (c) {
       var past = [], future = [];
       c.forEach(function (p) { (p.t <= now ? past : future).push(p); });
