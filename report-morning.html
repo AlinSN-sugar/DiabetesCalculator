@@ -1,0 +1,123 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Хронология утра 11.12.2026</title>
+<style>
+  @page { size: A4; margin: 9mm; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #1c1c1e; font-size: 14px; margin: 0; }
+  h1 { font-size: 19px; margin: 0 0 3px; }
+  h2 { font-size: 15px; margin: 12px 0 4px; }
+  .sub { color: #8E8E93; font-size: 11.5px; margin-bottom: 6px; }
+  table { border-collapse: collapse; width: 100%; margin: 5px 0; }
+  th, td { border: 1px solid #d1d1d6; padding: 5px 8px; text-align: left; font-size: 13px; }
+  th { background: #f2f2f7; font-weight: 600; }
+  .hi { color: #FF9500; font-weight: 700; }
+  .rec { font-weight: 700; }
+  .miss { color: #FF3B30; font-weight: 700; }
+  .note { background: #f2f2f7; border-radius: 6px; padding: 8px 12px; margin: 6px 0; }
+  ol { margin: 4px 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+  svg text { font-family: 'Segoe UI', Arial, sans-serif; }
+</style>
+</head>
+<body>
+<h1>Хронология ночи и утра 11.12.2026 — рекомендованные и введённые дозы, результат</h1>
+<div class="sub">Калькулятор диабетика · журнал + датчик Libre 2 (Nightscout) · отчёт сформирован 11.12.2026</div>
+
+<h2>События</h2>
+<table>
+  <tr><th style="width:52px">Время</th><th style="width:58px">Сахар</th><th>Событие</th><th style="width:33%">Рекомендовано → введено</th></tr>
+  <tr><td>02:18</td><td class="hi">14,6</td><td>ночной подъём (с 10,8 в 00:00; спад к 10,3 в 04:30)</td><td>—</td></tr>
+  <tr><td>05:20</td><td class="hi">14,7</td><td>второй пик утреннего подъёма (с 10,3 в 04:30)</td><td>—</td></tr>
+  <tr><td>07:00</td><td>11,0</td><td>подкол</td><td class="rec">0,5 ед → <span class="miss">0,4 ед</span></td></tr>
+  <tr><td>07:20</td><td>10,8</td><td>завтрак 2,1 ХЕ (~25 г у/в), обычный болюс</td><td class="rec">2,1 ед + 0,5 корр ≈ 2,6 → <span class="miss">2,0 ед</span></td></tr>
+  <tr><td>07:33</td><td>10,1</td><td>проседание — инсулин начал работать</td><td>—</td></tr>
+  <tr><td>08:45</td><td class="hi">20,6</td><td>взлёт +10,5 ммоль за час (07:38–08:45); прогноз приложения давал пик ~13,3</td><td>—</td></tr>
+</table>
+
+<h2>График (00:00–09:00): факт, ожидание по коэффициентам, прогноз приложения</h2>
+<svg id="chart" style="width:100%;height:auto" viewBox="0 0 700 290"></svg>
+<div class="sub" style="margin-top:1px">🟠 сахар (факт) · – – ожидание по коэффициентам (подкол 0,4 + 2,0 ед на 2,1 ХЕ) → ≈8,5 к 09:00 · ○ прогноз пика 13,3 · 🔵 0,4 ед (07:00) · 🟣 2,0 ед + 2,1 ХЕ (07:20)</div>
+
+<h2>Почему такой рост</h2>
+<div class="note">
+  По коэффициентам (инс/ХЕ 1,0 утро, чувствительность 10): еда <b>+21</b>, инсулин <b>−20</b>, подкол 0,4 ед <b>−4</b> → ожидание <b>~8–9 ммоль</b>.
+  Факт — <b>20,6</b>. Расхождение <b>+11–12 ммоль</b>. Дозы почти совпали с рекомендованными (дефицит ~0,2 ед ≈ 2 ммоль) — дело не в дозах.
+</div>
+<ol>
+  <li><b>Утро требует большего:</b> эффект подкола 0,4 ед на кривой не виден (снижение шло естественным ходом с 05:20) — типичная утренняя резистентность, реальный утренний инс/ХЕ, вероятно, заметно больше 1,0.</li>
+  <li><b>Скорость:</b> взлёт ~3 ммоль за 10 мин — очень быстрые углеводы при обычном болюсе; глюкоза обгоняет инсулин. При высоком GI ввод — за 15–20 мин до еды.</li>
+  <li><b>Возможен недоучёт ХЕ:</b> у записи пустая заметка, продукт не прикреплён. Если в завтраке было 3–4 ХЕ — дефицит объясняется сразу.</li>
+</ol>
+
+<h2>Что делать дальше</h2>
+<ol>
+  <li>На следующем завтраке: взвесить еду и прикрепить продукт в журнале (заполнятся ХЕ и GI, рекомендованная доза сохранится автоматически).</li>
+  <li>Ввести болюс за 15–20 минут до еды (быстрые углеводы).</li>
+  <li>Точки +3,5–4,5 ч после завтрака → реальный утренний коэффициент (тест сутками «с утра до утра»).</li>
+</ol>
+
+<script>
+(function () {
+  var pts = [
+    [9.7,4],[9.8,9],[9.8,14],[10.1,34],[10.5,39],[10.5,44],[10.6,49],[10.7,54],[10.8,59],
+    [11.1,64],[11.3,69],[11.8,74],[12.2,79],[12.3,84],[12.4,94],[12.9,105],[13.2,113],[13.6,118],
+    [13.7,123],[13.9,128],[14.3,133],[14.6,138],[14.4,143],[14.0,148],[14.0,157],[13.4,177],[13.2,182],
+    [13.1,187],[13.0,192],[12.9,199],[12.6,213],[11.8,218],[11.3,224],[11.3,229],[11.3,234],[11.2,239],
+    [11.2,244],[11.6,249],[11.6,254],[11.2,259],[10.6,264],[10.3,270],[10.6,275],[11.2,280],[12.0,285],
+    [12.8,290],[13.5,295],[13.9,300],[14.1,305],[14.3,310],[14.6,315],[14.7,320],[14.7,325],[14.6,330],
+    [14.5,335],[14.3,340],[14.0,345],[13.8,351],[13.6,356],[13.2,361],[12.9,366],[12.8,371],[12.4,376],
+    [11.7,385],[11.6,390],[11.7,395],[11.6,400],[11.2,405],[11.1,410],[11.0,415],[11.0,420],[11.3,425],
+    [10.5,430],[10.8,435],[10.7,443],[10.4,448],[10.1,453],[10.6,458],[11.3,463],[12.6,469],[14.0,474],
+    [15.2,479],[15.9,485],[17.4,490],[18.8,500],[19.7,505],[20.2,510],[20.4,515],[20.4,520],[20.6,525],
+    [20.6,530],[20.2,535]
+  ]; // [ммоль, минуты от 00:00]
+  var NS = 'http://www.w3.org/2000/svg';
+  var svg = document.getElementById('chart');
+  var W = 700, H = 290, padL = 26, padR = 30, padT = 14, padB = 22;
+  var tMax = 545, vMin = 4, vMax = 22;
+  function X(m) { return padL + m / tMax * (W - padL - padR); }
+  function Y(v) { return padT + (1 - (v - vMin) / (vMax - vMin)) * (H - padT - padB); }
+  function el(name, attrs, txt) {
+    var e = document.createElementNS(NS, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (txt !== undefined) e.textContent = txt;
+    svg.appendChild(e);
+    return e;
+  }
+  for (var v = 4; v <= 22; v += 2) {
+    el('line', { x1: padL, y1: Y(v), x2: W - padR, y2: Y(v), stroke: v === 4 || v === 10 ? '#c7c7cc' : '#ebebf0', 'stroke-width': 1 });
+    el('text', { x: padL - 4, y: Y(v) + 3, 'font-size': 9, fill: '#8E8E93', 'text-anchor': 'end' }, v);
+  }
+  [0, 2, 4, 6, 8].forEach(function (h) {
+    var m = h * 60;
+    el('line', { x1: X(m), y1: Y(4), x2: X(m), y2: H - padB, stroke: '#ebebf0' });
+    el('text', { x: X(m), y: H - 4, 'font-size': 9, fill: '#8E8E93', 'text-anchor': 'middle' },
+      h < 10 ? '0' + h + ':00' : h + ':00');
+  });
+  // ожидание по коэффициентам: от 10,8 (07:20) к ≈8,5 к 09:00
+  var exp = [[10.8, 440], [10.2, 460], [9.6, 480], [9.0, 500], [8.6, 520], [8.4, 540]];
+  el('polyline', { points: exp.map(function (p) { return X(p[1]) + ',' + Y(p[0]); }).join(' '),
+    fill: 'none', stroke: '#FF3B30', 'stroke-width': 1.4, 'stroke-dasharray': '5 4' });
+  el('text', { x: X(540) + 3, y: Y(8.4) + 3, 'font-size': 10, fill: '#FF3B30', 'font-weight': 700 }, '≈8,5');
+  // прогноз пика приложения
+  el('circle', { cx: X(510), cy: Y(13.3), r: 3.5, fill: 'none', stroke: '#FF3B30', 'stroke-width': 1.4 });
+  el('text', { x: X(510), y: Y(13.3) - 6, 'font-size': 10, fill: '#FF3B30', 'font-weight': 700, 'text-anchor': 'middle' }, 'прогноз пика 13,3');
+  // факт
+  el('polyline', { points: pts.map(function (p) { return X(p[1]) + ',' + Y(p[0]); }).join(' '),
+    fill: 'none', stroke: '#FF9500', 'stroke-width': 2, 'stroke-linecap': 'round' });
+  // пики факта
+  el('circle', { cx: X(320), cy: Y(14.7), r: 2.6, fill: '#FF9500' });
+  el('text', { x: X(320) - 5, y: Y(14.7) - 5, 'font-size': 10.5, fill: '#FF9500', 'font-weight': 700, 'text-anchor': 'end' }, '14,7');
+  el('circle', { cx: X(525), cy: Y(20.6), r: 2.6, fill: '#FF3B30' });
+  el('text', { x: X(525) - 5, y: Y(20.6) - 6, 'font-size': 11, fill: '#FF3B30', 'font-weight': 700, 'text-anchor': 'end' }, '20,6');
+  // маркеры доз
+  el('circle', { cx: X(420), cy: Y(11), r: 4, fill: '#007AFF' });
+  el('text', { x: X(420), y: Y(11) + 15, 'font-size': 9.5, fill: '#007AFF', 'text-anchor': 'middle', 'font-weight': 700 }, '0,4 ед');
+  el('circle', { cx: X(440), cy: Y(10.8), r: 4, fill: '#5856D6' });
+  el('text', { x: X(444), y: Y(10.8) - 8, 'font-size': 9.5, fill: '#5856D6', 'text-anchor': 'middle', 'font-weight': 700 }, '2 ед + 2,1 ХЕ');
+})();
+</script>
+</body>
+</html>
