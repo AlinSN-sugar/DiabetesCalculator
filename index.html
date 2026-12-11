@@ -585,7 +585,7 @@
           <input id="jGi" type="text" inputmode="decimal" placeholder="ГИ 0–100 (необяз.)">
         </div>
       </div>
-      <div class="meal-dup" id="jMealDup">— (не выбрано из Продуктов)</div>
+      <div class="meal-dup" id="jMealDup">— здесь будет список при выборе Продуктов</div>
     </div>
 
     <div class="card white">
@@ -2255,7 +2255,7 @@
       tot.textContent = 'Итого: ' + fmt(jAttachCarbs()) + ' г у/в';
       md.appendChild(tot);
     } else {
-      md.textContent = '— (не выбрано из Продуктов)';
+      md.textContent = '— здесь будет список при выборе Продуктов';
       md.style.color = '#8E8E93';
     }
     jAutoXe();
