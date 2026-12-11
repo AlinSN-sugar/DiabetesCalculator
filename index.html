@@ -143,12 +143,12 @@
   }
   .result.empty::before { background: #D1D1D6; }
   .result.empty .value { color: #C7C7CC; }
-  /* подпись над расчётными плитками + компенсация высоты (вкладка Журнал) */
-  #journalView .res-label { font-size: 11.5px; color: #8E8E93; margin: 0 2px 3px; }
-  #journalView .result { padding: 3px 10px 3px 14px; }
+  /* подпись над расчётными плитками + компенсация высоты (Журнал и Монитор) */
+  .res-label { font-size: 11.5px; color: #8E8E93; margin: 0 2px 3px; }
+  #journalView .result, #calcView .result { padding: 3px 10px 3px 14px; }
   #journalView .result .res-field { margin-top: 0; }
   #journalView .result select.res-field { margin-top: 2px; }
-  #journalView .results { margin-bottom: 10px; }
+  #journalView .results, #calcView .results { margin-bottom: 10px; }
   .note { font-size: 11.5px; color: #7c887d; margin-top: 10px; line-height: 1.4; }
   .note.warn {
     background: rgba(255,59,48,.1);
@@ -520,16 +520,13 @@
       <div class="card-title" style="white-space:nowrap;font-size:12.5px"><span>🥖 Введи для расчёта или выбери из Продуктов</span><button class="meal-clear hidden" id="carbsClearBtn" onclick="clearCarbs()" title="Очистить поля">🗑</button></div>
       <div class="carbs-row carbs3">
         <div class="field">
-          <label>Углеводов в 100 г, г</label>
-          <input id="carbs" type="text" inputmode="decimal" placeholder="напр., 60">
+          <input id="carbs" type="text" inputmode="decimal" placeholder="Углеводов в 100 г, г">
         </div>
         <div class="field">
-          <label>Вес порции, г</label>
-          <input id="eatenWeight" type="text" inputmode="decimal" placeholder="напр., 250">
+          <input id="eatenWeight" type="text" inputmode="decimal" placeholder="Вес порции, г">
         </div>
         <div class="field">
-          <label>ГИ 0–100 (необяз.)</label>
-          <input id="giInput" type="text" inputmode="decimal" placeholder="напр., 55">
+          <input id="giInput" type="text" inputmode="decimal" placeholder="ГИ 0–100 (необяз.)">
         </div>
       </div>
     </div>
@@ -539,6 +536,7 @@
       <div class="meal-dup" id="mealDup">—</div>
     </div>
 
+    <div class="res-label">Расчетные значения (можно менять вручную или просто ввести)</div>
     <div class="results">
       <div class="result xe">
         <div class="name">Хлебные единицы</div>
