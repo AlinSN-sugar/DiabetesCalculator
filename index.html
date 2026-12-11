@@ -2987,21 +2987,20 @@
     var W = Math.max(100, Math.round(rect.width));
     var H = Math.max(60, Math.round(rect.height));
     svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-    // один сводный прогноз: от текущего сахара, с наложением остаточного
-    // действия всех записей горизонта — еда и инсулин учитываются вместе
+    // прогноз: одна кривая на всё окно графика — от факта в его начале,
+    // через эффекты всех записей журнала (еда и инсулин), и вперёд на горизонт;
+    // прошедшая часть позволяет сравнить «прогноз → факт» прямо на графике
     var isf = parseNum(getVal('isf')) || ISF_DEFAULT;
     var tauC = 55; // усреднённая кривая усвоения углеводов
     function absorbed(t) { return 1 - (1 + t / tauC) * Math.exp(-t / tauC); }
     var gDia = insulinAction(270);
     var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
-    // действующие записи: сделанные не позже 4,5 ч назад
     var acting = [];
     var teOldest = null;
     entries.forEach(function (t) {
       if (!t.ins && !t.xe) return;
       var te = new Date(t.created_at).getTime();
-      if (te > now) return;
-      if (now - te >= J_FC_HOURS * 60 * 60000) return;   // действие уже закончилось
+      if (te > now || te < t0) return;   // только записи в окне графика
       // подъём от еды — по коэффициенту на время записи, снижение — по чувствительности
       var carbAmp = (t.xe || 0) * isf * insPerXeAt(new Date(te));
       var insAmp = (t.ins || 0) * isf;
@@ -3011,13 +3010,12 @@
     });
     var forecasts = [];
     if (acting.length) {
-      // опора — сахар перед первой действующей записью: кривая показывает
-      // весь ход — рост от еды, пик и снижение по мере отработки инсулина
-      var sBase = jSugarAt(pts, teOldest - 2 * 60000);
+      // опора — факт в начале окна графика: дальше модель ведёт кривую сама
+      var sBase = jSugarAt(pts, t0);
       if (sBase === null) sBase = mmolLast;
       var fc = [];
       var tEnd = now + J_FC_HOURS * 3600 * 1000;
-      for (var t = teOldest; t <= tEnd; t += 600000) {
+      for (var t = t0; t <= tEnd; t += 600000) {
         var bg = sBase;
         acting.forEach(function (a) {
           var dt = (t - a.te) / 60000;
