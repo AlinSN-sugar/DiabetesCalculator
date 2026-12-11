@@ -1244,9 +1244,8 @@
   }
 
   // коэффициент «Инсулина на 1 ХЕ» по текущему времени
-  function insPerXeNow() {
-    var now = new Date();
-    var m = now.getHours() * 60 + now.getMinutes(); // минуты с полуночи
+  function insPerXeAt(d) {
+    var m = d.getHours() * 60 + d.getMinutes(); // минуты с полуночи
     if (m >= 7 * 60 + 1 && m <= 10 * 60) {           // 07:01–10:00
       return parseNum(document.getElementById('insPerXeMorning').value) || 1;
     }
@@ -1254,6 +1253,10 @@
       return parseNum(document.getElementById('insPerXeDay').value) || 0.7;
     }
     return parseNum(document.getElementById('insPerXeEvening').value) || 0.6; // 17:01–07:00
+  }
+
+  function insPerXeNow() {
+    return insPerXeAt(new Date());
   }
 
   // серый фон плитки результата, если значения нет или оно нулевое
@@ -2577,32 +2580,37 @@
     }
     var gDia = insulinRaw(270);
     var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
-    // собираем действующие записи: сделанные не позже 4,5 ч назад
+    // действующие записи: сделанные не позже 4,5 ч назад
     var acting = [];
+    var teOldest = null;
     entries.forEach(function (t) {
       if (!t.ins && !t.xe) return;
       var te = new Date(t.created_at).getTime();
       if (te > now) return;
-      var age = (now - te) / 60000;
-      if (age >= J_FC_HOURS * 60) return;   // действие уже закончилось
-      var carbAmp = (t.xe || 0) * raisePerXe();   // на сколько поднимет еда, ммоль
-      var insAmp = (t.ins || 0) * isf;            // на сколько снизит инсулин, ммоль
+      if (now - te >= J_FC_HOURS * 60 * 60000) return;   // действие уже закончилось
+      // подъём от еды — по коэффициенту на время записи, снижение — по чувствительности
+      var carbAmp = (t.xe || 0) * isf * insPerXeAt(new Date(te));
+      var insAmp = (t.ins || 0) * isf;
       if (!(carbAmp > 0) && !(insAmp > 0)) return;
-      acting.push({ age: age, carb: carbAmp, ins: insAmp });
+      acting.push({ te: te, carb: carbAmp, ins: insAmp });
+      if (teOldest === null || te < teOldest) teOldest = te;
     });
     var forecasts = [];
     if (acting.length) {
-      // кривая от «сейчас»: прибавляем только ещё не отработавшую часть
-      // каждой записи — так еда и инсулин влияют друг на друга автоматически
+      // опора — сахар перед первой действующей записью: кривая показывает
+      // весь ход — рост от еды, пик и снижение по мере отработки инсулина
+      var sBase = jSugarAt(pts, teOldest - 2 * 60000);
+      if (sBase === null) sBase = mmolLast;
       var fc = [];
-      for (var m = 0; m <= J_FC_HOURS * 60; m += 10) {
-        var bg = mmolLast;
+      var tEnd = now + J_FC_HOURS * 3600 * 1000;
+      for (var t = teOldest; t <= tEnd; t += 600000) {
+        var bg = sBase;
         acting.forEach(function (a) {
-          var dt = a.age + m;
-          bg += a.carb * (absorbed(dt) - absorbed(a.age))
-              - a.ins * (insulinRaw(dt) - insulinRaw(a.age)) / gDia;
+          var dt = (t - a.te) / 60000;
+          if (dt <= 0) return;
+          bg += a.carb * absorbed(dt) - a.ins * insulinRaw(dt) / gDia;
         });
-        fc.push({ t: now + m * 60000, mmol: Math.min(Math.max(bg, 1), 35) });
+        fc.push({ t: t, mmol: Math.min(Math.max(bg, 1), 35) });
       }
       forecasts.push(fc);
     }
@@ -2666,14 +2674,23 @@
     else if (mmolLast < BG_LOW) fp.setAttribute('stroke', '#FF3B30');
     else fp.setAttribute('stroke', '#248A3D');
     svg.appendChild(fp);
-    // прогноз — тот же красный пунктир, что в Дневнике
-    forecasts.forEach(function (c, ci) {
+    // прогноз — красный пунктир; часть модели до «сейчас» — бледная
+    forecasts.forEach(function (c) {
+      var past = [], future = [];
+      c.forEach(function (p) { (p.t <= now ? past : future).push(p); });
+      if (past.length > 1) {
+        svg.appendChild(bgChartEl('polyline', {
+          points: past.map(function (p) { return X(p.t).toFixed(1) + ',' + Y(p.mmol).toFixed(1); }).join(' '),
+          'class': 'bg-forecast', 'stroke-opacity': .35
+        }));
+      }
+      var seg = (past.length ? [past[past.length - 1]] : []).concat(future);
       svg.appendChild(bgChartEl('polyline', {
-        points: c.map(function (p) { return X(p.t).toFixed(1) + ',' + Y(p.mmol).toFixed(1); }).join(' '),
+        points: seg.map(function (p) { return X(p.t).toFixed(1) + ',' + Y(p.mmol).toFixed(1); }).join(' '),
         'class': 'bg-forecast'
       }));
-      // пик прогноза — только у самой свежей записи, чтобы не засорять
-      if (ci === forecasts.length - 1) {
+      // пик прогноза
+      {
         var pk = c.reduce(function (a, b) { return b.mmol > a.mmol ? b : a; }, c[0]);
         if (pk.mmol > c[0].mmol + 0.3) {
           var px = X(pk.t), py = Y(pk.mmol);
