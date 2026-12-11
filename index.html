@@ -2296,7 +2296,13 @@
     var total = jAttachCarbs() + (free ? free.total : 0);
     var has = total > 0;
     document.getElementById('jCarbsClearBtn').classList.toggle('hidden', !free);
-    if (has) setVal('jXe', fmt(total / perXe));
+    if (has) {
+      setVal('jXe', fmt(total / perXe));
+    } else {
+      // углеводов нет (поля сброшены) — ХЕ и авто-доза тоже сбрасываются
+      setVal('jXe', '');
+      if (!jInsManual) setVal('jIns', '');
+    }
     // расчётная доза — в плитку «Инсулин введён», пока поле не заполнено вручную
     var insPerXe = insPerXeNow();
     if (has && !jInsManual) {
