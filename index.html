@@ -573,7 +573,7 @@
 
     <!-- форма новой записи: порядок карточек как в Дневнике -->
     <div class="card green">
-      <div class="card-title" style="white-space:nowrap;font-size:12.5px"><span>🥖 Введи для расчёта или выбери из Продуктов</span><button class="meal-clear hidden" id="jCarbsClearBtn" onclick="jClearFree()" title="Очистить поля">🗑</button></div>
+      <div class="card-title" style="white-space:nowrap;font-size:12.5px"><span>🥖 Введи для расчёта или выбери из Продуктов</span><button class="meal-clear hidden" id="jCarbsClearBtn" onclick="jClearFree()" title="Очистить поля">🗑</button><button class="meal-clear hidden" id="jAttachClearBtn" onclick="jDetachMeal()" title="Убрать приём">🗑</button></div>
       <div class="carbs-row carbs3">
         <div class="field">
           <input id="jCarbs" type="text" inputmode="decimal" placeholder="Углеводов в 100 г, г">
@@ -585,11 +585,7 @@
           <input id="jGi" type="text" inputmode="decimal" placeholder="ГИ 0–100 (необяз.)">
         </div>
       </div>
-    </div>
-
-    <div class="card white">
-      <div class="card-title" style="white-space:nowrap;font-size:12.5px"><span>🍽 Приём пищи (из Продукты)</span><button class="meal-clear hidden" id="jAttachClearBtn" onclick="jDetachMeal()" title="Убрать приём">🗑</button></div>
-      <div class="meal-dup" id="jMealDup">—</div>
+      <div class="meal-dup" id="jMealDup">— (не выбрано из Продуктов)</div>
     </div>
 
     <div class="card white">
@@ -2248,6 +2244,7 @@
     document.getElementById('jAttachClearBtn').classList.toggle('hidden', !jAttach.length);
     md.textContent = '';
     if (jAttach.length) {
+      md.style.color = '';
       jAttach.forEach(function (m, i) {
         if (i) md.appendChild(document.createElement('br'));
         md.appendChild(document.createTextNode(
@@ -2258,7 +2255,8 @@
       tot.textContent = 'Итого: ' + fmt(jAttachCarbs()) + ' г у/в';
       md.appendChild(tot);
     } else {
-      md.textContent = '—';
+      md.textContent = '— (не выбрано из Продуктов)';
+      md.style.color = '#8E8E93';
     }
     jAutoXe();
   }
