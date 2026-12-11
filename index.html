@@ -2551,6 +2551,11 @@
             // плитка корректировки учитывает свежий активный инсулин
             var last = (journalBgData || []).find(function (e) { return e.sgv !== undefined; });
             if (last) updateCorr(last.sgv / MGDL_PER_MMOL);
+            // если отчёт открыт — обновить его свежими записями
+            var ov = document.getElementById('reportOverlay');
+            if (ov && ov.classList.contains('show')) {
+              document.getElementById('reportBody').innerHTML = dayReportHtml();
+            }
           });
       });
     })
