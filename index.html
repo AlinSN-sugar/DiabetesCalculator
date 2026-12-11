@@ -426,7 +426,10 @@
     font-size: 14px; font-weight: 700; cursor: pointer;
   }
   .j-save:active { background: #2AA64A; }
-  .j-day { font-size: 12px; font-weight: 700; color: #8E8E93; margin: 10px 2px 4px; text-transform: capitalize; }
+  .j-day { font-size: 12px; font-weight: 700; color: #8E8E93; margin: 10px 2px 4px; text-transform: capitalize; cursor: pointer; user-select: none; display: flex; align-items: center; gap: 5px; }
+  .j-day .j-chev { font-size: 10px; width: 10px; color: #C7C7CC; }
+  .j-day .j-cnt { font-weight: 600; font-size: 10.5px; color: #C7C7CC; margin-left: 2px; }
+  .j-day-body.hidden { display: none; }
   .j-entry {
     display: flex; align-items: center; gap: 8px;
     padding: 8px 2px; border-bottom: 1px solid #F2F2F7;
@@ -2488,16 +2491,10 @@
       list.innerHTML = '<div class="note">Записей пока нет. Заполните форму выше и нажмите «Записать».</div>';
       return;
     }
-    var html = '', lastDay = '';
-    all.forEach(function (t) {
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    function rowHtml(t) {
       var d = new Date(t.created_at);
-      var day = d.toDateString();
-      if (day !== lastDay) {
-        lastDay = day;
-        html += '<div class="j-day">' + jDayLabel(d) + '</div>';
-      }
-      function p(n) { return (n < 10 ? '0' : '') + n; }
-      html += '<div class="j-entry">' +
+      return '<div class="j-entry">' +
               '<span class="j-time">' + p(d.getHours()) + ':' + p(d.getMinutes()) + '</span>' +
               (t.type && J_EVENT_LABELS[t.type]
                 ? '<span class="j-event">' + J_EVENT_LABELS[t.type] + '</span>'
@@ -2509,8 +2506,52 @@
               (t.type && J_EVENT_LABELS[t.type] ? '' : '<span class="j-note">' + (t.note || '') + '</span>') +
               '<button class="j-del" onclick="deleteJournalEntry(\'' + (t._local ? 'local:' : '') + encodeURIComponent(t.id) + '\')" title="Удалить">🗑</button>' +
               '</div>';
+    }
+    // группируем по дням
+    var groups = [], cur = null;
+    all.forEach(function (t) {
+      var d = new Date(t.created_at);
+      var key = jFoldKey(d);
+      if (!cur || cur.key !== key) { cur = { key: key, d: d, items: [] }; groups.push(cur); }
+      cur.items.push(t);
+    });
+    var todayKey = jFoldKey(new Date());
+    var foldMap = jFoldMap();
+    var html = '';
+    groups.forEach(function (g) {
+      // по умолчанию развёрнут только сегодняшний день
+      var folded = foldMap.hasOwnProperty(g.key) ? foldMap[g.key] : (g.key !== todayKey);
+      html += '<div class="j-day" id="jday-h-' + g.key + '" onclick="toggleJDay(\'' + g.key + '\')">' +
+              '<span class="j-chev">' + (folded ? '▸' : '▾') + '</span> ' + jDayLabel(g.d) +
+              '<span class="j-cnt">' + g.items.length + '</span></div>' +
+              '<div class="j-day-body' + (folded ? ' hidden' : '') + '" id="jday-' + g.key + '">' +
+              g.items.map(rowHtml).join('') + '</div>';
     });
     list.innerHTML = html;
+  }
+
+  // ключ дня для сворачивания: YYYY-MM-DD
+  function jFoldKey(d) {
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  // сохранённые свёрнутые дни (localStorage jDayFold)
+  function jFoldMap() {
+    try { return JSON.parse(localStorage.getItem('jDayFold') || '{}'); }
+    catch (e) { return {}; }
+  }
+  function toggleJDay(key) {
+    var body = document.getElementById('jday-' + key);
+    var head = document.getElementById('jday-h-' + key);
+    if (!body || !head) return;
+    // текущее состояние — из DOM: развёрнут → сворачиваем, и наоборот
+    var folded = !body.classList.contains('hidden');
+    var m = jFoldMap();
+    m[key] = folded;
+    localStorage.setItem('jDayFold', JSON.stringify(m));
+    body.classList.toggle('hidden', folded);
+    var chev = head.querySelector('.j-chev');
+    if (chev) chev.textContent = folded ? '▸' : '▾';
   }
 
   function deleteJournalEntry(ref) {
