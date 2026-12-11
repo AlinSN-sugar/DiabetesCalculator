@@ -2969,39 +2969,53 @@
     document.getElementById('reportBody').innerHTML = '';
   }
 
-  // история прогнозов (localStorage jFcHist): каждый показанный прогноз
-  // запоминается; его прошедшая часть остаётся на графике бледной линией —
-  // сравнение «что обещали → что стало» по настоящим прогнозам, не моделью
-  function jFcLoad() {
-    try { return JSON.parse(localStorage.getItem('jFcHist') || '[]'); }
+  // прогнозная линия остаётся сзади: прошедшие точки последнего показанного
+  // прогноза переносятся в «след» (jFcTrail) и рисуются бледным пунктиром;
+  // яркая линия — текущий прогноз (jFcCur) от текущего сахара
+  function jFcLoadTrail() {
+    try { return JSON.parse(localStorage.getItem('jFcTrail') || '[]'); }
     catch (e) { return []; }
   }
-  function jFcSave(fc) {
+  function jFcLoadCur() {
+    try { return JSON.parse(localStorage.getItem('jFcCur') || 'null'); }
+    catch (e) { return null; }
+  }
+  function jFcCommit(fc, now) {
     try {
-      var now = Date.now();
-      var hist = jFcLoad().filter(function (s) { return now - s.ts < 24 * 3600 * 1000; });
-      // прогноз живёт до изменения: пока новый совпадает с последним
-      // сохранённым, дубль не создаётся; новый — только при расхождении
-      var last = hist.length ? hist[hist.length - 1] : null;
-      if (last) {
+      var cur = jFcLoadCur();
+      var trail = jFcLoadTrail();
+      var seen = {};
+      trail.forEach(function (p) { seen[Math.round(p[0] / 60000)] = 1; });
+      // замораживаем прошедшую часть прежнего прогноза
+      if (cur && cur.pts) {
+        cur.pts.forEach(function (p) {
+          var k = Math.round(p[0] / 60000);
+          if (p[0] <= now && !seen[k]) { trail.push(p); seen[k] = 1; }
+        });
+      }
+      trail = trail.filter(function (p) { return now - p[0] < 24 * 3600 * 1000; });
+      trail.sort(function (a, b) { return a[0] - b[0]; });
+      // текущий прогноз заменяется только когда изменился (расход > 0,5 ммоль)
+      var changed = true;
+      if (cur && cur.pts) {
         var maxDev = 0, pairs = 0;
         fc.forEach(function (p) {
-          for (var i = 0; i < last.pts.length; i++) {
-            if (Math.abs(last.pts[i][0] - p.t) <= 7 * 60000) {
+          for (var i = 0; i < cur.pts.length; i++) {
+            if (Math.abs(cur.pts[i][0] - p.t) <= 7 * 60000) {
               pairs++;
-              maxDev = Math.max(maxDev, Math.abs(last.pts[i][1] - p.mmol));
+              maxDev = Math.max(maxDev, Math.abs(cur.pts[i][1] - p.mmol));
               break;
             }
           }
         });
-        // совпадающие точки есть и расход не больше 0,5 ммоль — прогноз тот же
-        if (pairs > 2 && maxDev < 0.5) return;
-        // защита от дёргания датчика: новый вариант не чаще раза в 3 минуты
-        if (now - last.ts < 3 * 60000) return;
+        if (pairs > 2 && maxDev < 0.5) changed = false;
       }
-      hist.push({ ts: now, pts: fc.map(function (p) { return [p.t, Math.round(p.mmol * 100) / 100]; }) });
-      while (hist.length > 60) hist.shift();
-      localStorage.setItem('jFcHist', JSON.stringify(hist));
+      if (changed) {
+        cur = { ts: now, pts: fc.map(function (p) { return [p.t, Math.round(p.mmol * 100) / 100]; }) };
+      }
+      localStorage.setItem('jFcTrail', JSON.stringify(trail));
+      localStorage.setItem('jFcCur', JSON.stringify(cur));
+      localStorage.removeItem('jFcHist'); // прежнее хранилище больше не используется
     } catch (e) { }
   }
 
@@ -3062,11 +3076,11 @@
           fc.push({ t: t, mmol: Math.min(Math.max(bg, 1), 35) });
         }
         forecasts.push(fc);
-        jFcSave(fc); // прогноз запоминается: когда время пройдёт, останется на графике
+        jFcCommit(fc, now); // прошедшая часть прежнего прогноза уходит в след
       }
     }
-    // сохранённые прошлые прогнозы — их прошедшая часть остаётся на графике
-    var fcHist = jFcLoad();
+    // след: замороженная прошедшая часть прогнозной линии
+    var fcTrail = jFcLoadTrail();
     var t1 = now + (forecasts.length ? J_FC_HOURS * 3600 * 1000 : 0);
     var span = Math.max(t1 - t0, 60000);
     var padL = 20, padR = 6, padT = 30, padB = 30; // сверху 30px — запас под заголовок карточки
@@ -3074,9 +3088,7 @@
     // вертикальная шкала — как в Дневнике: окно центрировано на текущем сахаре, минимум ±7
     var vals = pts.map(function (e) { return e.sgv / MGDL_PER_MMOL; });
     forecasts.forEach(function (c) { c.forEach(function (p) { vals.push(p.mmol); }); });
-    fcHist.forEach(function (s) {
-      s.pts.forEach(function (p) { if (p[0] >= t0 && p[0] <= now) vals.push(p[1]); });
-    });
+    fcTrail.forEach(function (p) { if (p[0] >= t0 && p[0] <= now) vals.push(p[1]); });
     var dMin = Math.min.apply(null, vals.concat([4]));
     var dMax = Math.max.apply(null, vals.concat([10]));
     var half = Math.max((dMax - dMin) / 2 + 2, 7);
@@ -3130,18 +3142,15 @@
     else if (mmolLast < BG_LOW) fp.setAttribute('stroke', '#FF3B30');
     else fp.setAttribute('stroke', '#248A3D');
     svg.appendChild(fp);
-    // сохранённые прошлые прогнозы: их часть до «сейчас» — бледная линия
-    // «что обещали», поверх неё виден оранжевый факт «что стало»
-    fcHist.forEach(function (s) {
-      var seg = s.pts.filter(function (p) { return p[0] >= t0 && p[0] <= now; });
-      if (seg.length > 1) {
-        svg.appendChild(bgChartEl('polyline', {
-          points: seg.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' '),
-          'class': 'bg-forecast', 'stroke-opacity': .3,
-          'stroke-dasharray': '2,4'
-        }));
-      }
-    });
+    // след прогноза — одна бледная линия «что обещали» до текущего момента
+    var trSeg = fcTrail.filter(function (p) { return p[0] >= t0 && p[0] <= now; });
+    if (trSeg.length > 1) {
+      svg.appendChild(bgChartEl('polyline', {
+        points: trSeg.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' '),
+        'class': 'bg-forecast', 'stroke-opacity': .3,
+        'stroke-dasharray': '2,4'
+      }));
+    }
     // прогноз — красный пунктир
     forecasts.forEach(function (c) {
       var past = [], future = [];
