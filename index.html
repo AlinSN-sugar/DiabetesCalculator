@@ -3010,12 +3010,12 @@
     });
     var forecasts = [];
     if (acting.length) {
-      // опора — факт в начале окна графика: дальше модель ведёт кривую сама
+      // задняя часть: модель от факта в начале окна через все записи окна —
+      // бледная линия, показывает дрейф модели относительно факта
       var sBase = jSugarAt(pts, t0);
       if (sBase === null) sBase = mmolLast;
       var fc = [];
-      var tEnd = now + J_FC_HOURS * 3600 * 1000;
-      for (var t = t0; t <= tEnd; t += 600000) {
+      for (var t = t0; t <= now; t += 600000) {
         var bg = sBase;
         acting.forEach(function (a) {
           var dt = (t - a.te) / 60000;
@@ -3024,7 +3024,25 @@
         });
         fc.push({ t: t, mmol: Math.min(Math.max(bg, 1), 35) });
       }
-      forecasts.push(fc);
+      if (fc.length > 1) forecasts.push(fc);
+      // будущая часть: от текущего сахара — только остаточное действие
+      // записей, которые ещё работают (моложе 4,5 ч), как раньше
+      var fresh = acting.filter(function (a) { return now - a.te < J_FC_HOURS * 60 * 60000; });
+      if (fresh.length) {
+        var fc2 = [{ t: now, mmol: mmolLast }];
+        var tEnd = now + J_FC_HOURS * 3600 * 1000;
+        for (var t2 = now + 600000; t2 <= tEnd; t2 += 600000) {
+          var bg2 = mmolLast;
+          fresh.forEach(function (a) {
+            var dt = (t2 - a.te) / 60000;
+            var dtn = (now - a.te) / 60000;
+            bg2 += a.carb * (absorbed(dt) - absorbed(dtn))
+                 - a.ins * (insulinAction(dt) - insulinAction(dtn)) / gDia;
+          });
+          fc2.push({ t: t2, mmol: Math.min(Math.max(bg2, 1), 35) });
+        }
+        forecasts.push(fc2);
+      }
     }
     var t1 = now + (forecasts.length ? J_FC_HOURS * 3600 * 1000 : 0);
     var span = Math.max(t1 - t0, 60000);
