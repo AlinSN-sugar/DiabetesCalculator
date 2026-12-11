@@ -640,10 +640,10 @@
       </div>
     </div>
 
-    <!-- список записей -->
+    <!-- список записей (сворачивается, состояние — в localStorage jListFold) -->
     <div class="card white">
-      <div class="card-title"><span>📜 Записи</span> <button class="meal-clear" id="jReloadBtn" onclick="loadJournal(true)" title="Обновить">🔄</button></div>
-      <div id="jList"><div class="note">загрузка…</div></div>
+      <div class="card-title" style="cursor:pointer" onclick="toggleJList()"><span class="j-chev" id="jListChev">▸</span> <span>📜 Записи</span> <button class="meal-clear" id="jReloadBtn" onclick="event.stopPropagation(); loadJournal(true)" title="Обновить">🔄</button></div>
+      <div id="jListBody" class="hidden"><div id="jList"><div class="note">загрузка…</div></div></div>
     </div>
   </div>
 
@@ -2660,6 +2660,24 @@
     body.classList.toggle('hidden', folded);
     if (chev) chev.textContent = folded ? '▸' : '▾';
   }
+  // сворачивание карточки «Записи» целиком (по умолчанию свёрнута, состояние в localStorage jListFold)
+  function toggleJList() {
+    var body = document.getElementById('jListBody');
+    var chev = document.getElementById('jListChev');
+    if (!body) return;
+    var folded = !body.classList.contains('hidden');
+    localStorage.setItem('jListFold', folded ? '1' : '0');
+    body.classList.toggle('hidden', folded);
+    if (chev) chev.textContent = folded ? '▸' : '▾';
+  }
+  function applyJListFold() {
+    var body = document.getElementById('jListBody');
+    var chev = document.getElementById('jListChev');
+    if (!body) return;
+    var folded = localStorage.getItem('jListFold') !== '0'; // нет отметки → свёрнута
+    body.classList.toggle('hidden', folded);
+    if (chev) chev.textContent = folded ? '▸' : '▾';
+  }
 
   function deleteJournalEntry(ref) {
     if (!confirm('Удалить эту запись?')) return;
@@ -3373,6 +3391,7 @@
   refreshBg();
   loadJournal(); // записи нужны и на Мониторе: активный инсулин для корректировки
   applyJStatsFold(); // «Анализ за сутки» — свёрнута по умолчанию
+  applyJListFold(); // «Записи» — свёрнута по умолчанию
   // ---- синхронизация и защита ----
   // false — карточка «☁ Синхронизация» скрыта и сервер не опрашивается
   // (вернуть: поставить true и поднять версию кэша в sw.js)
