@@ -3193,7 +3193,7 @@
       svg.appendChild(bgChartEl('polyline', {
         points: trSeg.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' '),
         'class': 'bg-forecast', 'stroke-opacity': .3,
-        'stroke-dasharray': '2,4'
+        'stroke-dasharray': '2,4', 'stroke-width': 1
       }));
     }
     // прогноз — красный пунктир
