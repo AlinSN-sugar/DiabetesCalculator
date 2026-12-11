@@ -2158,7 +2158,7 @@
     return btoa(bin);
   }
 
-  // читать journal.json → { entries: [...], sha: '…' | null }
+  // читать journal.json → { entries: [...], fcTrail: [...], sha: '…' | null }
   function ghLoad() {
     return fetch(ghApi(), { headers: ghHeaders(false) })
       .then(function (r) {
@@ -2169,18 +2169,20 @@
         return r.json();
       })
       .then(function (data) {
-        if (!data.sha) return { entries: [], sha: null };
+        if (!data.sha) return { entries: [], fcTrail: [], sha: null };
         var json = {};
         try { json = JSON.parse(b64ToUtf8(data.content)); } catch (e) {}
-        return { entries: json.entries || [], sha: data.sha };
+        return { entries: json.entries || [], fcTrail: json.fcTrail || [], sha: data.sha };
       });
   }
 
   // записать journal.json целиком (нужен sha текущей версии файла)
-  function ghSave(entries, sha) {
+  function ghSave(entries, sha, fcTrail) {
+    var payload = { entries: entries };
+    if (fcTrail) payload.fcTrail = fcTrail;
     var body = {
       message: 'журнал: ' + entries.length + ' зап.',
-      content: utf8ToB64(JSON.stringify({ entries: entries }))
+      content: utf8ToB64(JSON.stringify(payload))
     };
     if (sha) body.sha = sha;
     return fetch(ghApi(), { method: 'PUT', headers: ghHeaders(true), body: JSON.stringify(body) })
@@ -2192,11 +2194,15 @@
       });
   }
 
-  // изменить список с повтором: если файл успел измениться (409), читаем заново и пробуем ещё раз
+  // изменить файл с повтором: если файл успел измениться (409), читаем заново и пробуем ещё раз;
+  // change возвращает список записей (как раньше) или { entries, fcTrail }
   function ghSaveRetry(change, attempts) {
     attempts = attempts || 3;
     return ghLoad().then(function (data) {
-      return ghSave(change(data.entries), data.sha).catch(function (e) {
+      var res = change(data);
+      var entries = Array.isArray(res) ? res : res.entries;
+      var fcTrail = Array.isArray(res) ? data.fcTrail : res.fcTrail;
+      return ghSave(entries, data.sha, fcTrail).catch(function (e) {
         if (String(e && e.message).indexOf('409') !== -1 && attempts > 1) {
           return ghSaveRetry(change, attempts - 1);
         }
@@ -2541,6 +2547,11 @@
     // сначала пытаемся отправить накопленное, потом читаем хранилище
     flushJournalQueue().then(function () {
       return ghLoad().then(function (data) {
+        // след прогнозов — общий: точки из файла главнее, локальные дополняют
+        var mTrail = JSON.stringify(jFcMerge(data.fcTrail || [], jFcLoadTrail()));
+        if (mTrail !== localStorage.getItem('jFcTrail')) {
+          localStorage.setItem('jFcTrail', mTrail);
+        }
         var all = data.entries.slice();
         // неподтверждённые записи из телефона — в общий список
         jQueue().forEach(function (item) {
@@ -3016,7 +3027,41 @@
       localStorage.setItem('jFcTrail', JSON.stringify(trail));
       localStorage.setItem('jFcCur', JSON.stringify(cur));
       localStorage.removeItem('jFcHist'); // прежнее хранилище больше не используется
+      jFcSyncTrail(changed); // след — общий для всех устройств (journal.json)
     } catch (e) { }
+  }
+
+  // объединение следов: файл главнее (его точки остаются), локальные занимают
+  // пробелы; хранится сутки
+  function jFcMerge(remote, local) {
+    var byKey = {};
+    local.forEach(function (p) { byKey[Math.round(p[0] / 60000)] = p; });
+    remote.forEach(function (p) { byKey[Math.round(p[0] / 60000)] = p; });
+    var nowT = Date.now();
+    var out = [];
+    for (var k in byKey) {
+      var p = byKey[k];
+      if (nowT - p[0] < 24 * 3600 * 1000) out.push(p);
+    }
+    out.sort(function (a, b) { return a[0] - b[0]; });
+    return out;
+  }
+
+  // выгрузить след в journal.json: не чаще раза в 30 минут, сразу при
+  // изменении прогноза; при конфликте (409) ghSaveRetry сам объединит заново
+  function jFcSyncTrail(force) {
+    if (!ghToken()) return;
+    var nowT = Date.now();
+    var last = +(localStorage.getItem('jFcSyncTs') || 0);
+    if (!force && nowT - last < 30 * 60000) return;
+    localStorage.setItem('jFcSyncTs', String(nowT));
+    ghSaveRetry(function (data) {
+      var merged = jFcMerge(data.fcTrail || [], jFcLoadTrail());
+      localStorage.setItem('jFcTrail', JSON.stringify(merged));
+      return { entries: data.entries, fcTrail: merged };
+    }).catch(function () {
+      localStorage.setItem('jFcSyncTs', String(last)); // не получилось — попробуем позже
+    });
   }
 
   function renderJournalChart(entries) {
