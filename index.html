@@ -564,15 +564,17 @@
     </div>
     <div class="note" style="margin:8px 2px 0">🟠 приём пищи · 🔵 инсулин · <span style="color:#FF3B30">– –</span> прогноз</div>
 
-    <!-- анализ за сутки -->
+    <!-- анализ за сутки (сворачивается, состояние — в localStorage jStatsFold) -->
     <div class="card white">
-      <div class="card-title"><span>📊 Анализ за сутки</span> <button class="meal-clear" onclick="openDayReport()" title="Отчёт для печати (PDF)">📄</button></div>
-      <div class="j-tirrow">
-        <div class="j-tir"><div class="n" id="jTirLow" style="color:#FF3B30">—</div><div class="t">ниже 4</div></div>
-        <div class="j-tir"><div class="n" id="jTirIn" style="color:#248A3D">—</div><div class="t">в диапазоне 4–10</div></div>
-        <div class="j-tir"><div class="n" id="jTirHigh" style="color:#FF9500">—</div><div class="t">выше 10</div></div>
+      <div class="card-title" style="cursor:pointer" onclick="toggleJStats()"><span class="j-chev" id="jStatsChev">▸</span> <span>📊 Анализ за сутки</span> <button class="meal-clear" onclick="event.stopPropagation(); openDayReport()" title="Отчёт для печати (PDF)">📄</button></div>
+      <div id="jStatsBody" class="hidden">
+        <div class="j-tirrow">
+          <div class="j-tir"><div class="n" id="jTirLow" style="color:#FF3B30">—</div><div class="t">ниже 4</div></div>
+          <div class="j-tir"><div class="n" id="jTirIn" style="color:#248A3D">—</div><div class="t">в диапазоне 4–10</div></div>
+          <div class="j-tir"><div class="n" id="jTirHigh" style="color:#FF9500">—</div><div class="t">выше 10</div></div>
+        </div>
+        <div class="note" id="jStatsNote">считаю…</div>
       </div>
-      <div class="note" id="jStatsNote">считаю…</div>
     </div>
 
     <!-- форма новой записи: порядок карточек как в Дневнике -->
@@ -2640,6 +2642,25 @@
     if (chev) chev.textContent = folded ? '▸' : '▾';
   }
 
+  // сворачивание карточки «Анализ за сутки» (по умолчанию свёрнута, состояние в localStorage jStatsFold)
+  function toggleJStats() {
+    var body = document.getElementById('jStatsBody');
+    var chev = document.getElementById('jStatsChev');
+    if (!body) return;
+    var folded = !body.classList.contains('hidden');
+    localStorage.setItem('jStatsFold', folded ? '1' : '0');
+    body.classList.toggle('hidden', folded);
+    if (chev) chev.textContent = folded ? '▸' : '▾';
+  }
+  function applyJStatsFold() {
+    var body = document.getElementById('jStatsBody');
+    var chev = document.getElementById('jStatsChev');
+    if (!body) return;
+    var folded = localStorage.getItem('jStatsFold') !== '0'; // нет отметки → свёрнута
+    body.classList.toggle('hidden', folded);
+    if (chev) chev.textContent = folded ? '▸' : '▾';
+  }
+
   function deleteJournalEntry(ref) {
     if (!confirm('Удалить эту запись?')) return;
     // локальная (ещё не отправленная) запись — удаляем прямо из очереди
@@ -3351,6 +3372,7 @@
   recalc();
   refreshBg();
   loadJournal(); // записи нужны и на Мониторе: активный инсулин для корректировки
+  applyJStatsFold(); // «Анализ за сутки» — свёрнута по умолчанию
   // ---- синхронизация и защита ----
   // false — карточка «☁ Синхронизация» скрыта и сервер не опрашивается
   // (вернуть: поставить true и поднять версию кэша в sw.js)
