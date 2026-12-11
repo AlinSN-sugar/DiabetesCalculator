@@ -442,6 +442,10 @@
   .j-note { flex: 1; min-width: 0; color: #3C3C43; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .j-mode { font-size: 11px; color: #8E8E93; white-space: nowrap; }
   .j-event { font-size: 12px; font-weight: 600; color: #5856D6; white-space: nowrap; }
+  .j-tirrow { display: flex; gap: 8px; margin: 8px 0 2px; }
+  .j-tir { flex: 1; background: rgba(118,118,128,.08); border-radius: 10px; padding: 8px 2px; text-align: center; }
+  .j-tir .n { font-size: 17px; font-weight: 800; }
+  .j-tir .t { font-size: 9.5px; color: #8E8E93; }
   .j-del { border: none; background: none; font-size: 15px; cursor: pointer; padding: 4px; }
 </style>
 </head>
@@ -529,6 +533,17 @@
       <svg id="jChart" class="bg-chart hidden"></svg>
     </div>
     <div class="note" style="margin:8px 2px 0">🟠 приём пищи · 🔵 инсулин · <span style="color:#FF3B30">– –</span> прогноз</div>
+
+    <!-- анализ за сутки -->
+    <div class="card white">
+      <div class="card-title">📊 Анализ за сутки</div>
+      <div class="j-tirrow">
+        <div class="j-tir"><div class="n" id="jTirLow" style="color:#FF3B30">—</div><div class="t">ниже 4</div></div>
+        <div class="j-tir"><div class="n" id="jTirIn" style="color:#248A3D">—</div><div class="t">в диапазоне 4–10</div></div>
+        <div class="j-tir"><div class="n" id="jTirHigh" style="color:#FF9500">—</div><div class="t">выше 10</div></div>
+      </div>
+      <div class="note" id="jStatsNote">считаю…</div>
+    </div>
 
     <!-- форма новой записи: порядок карточек как в Дневнике -->
     <div class="card green">
@@ -2446,14 +2461,15 @@
           return new Date(b.created_at) - new Date(a.created_at);
         });
         jLastEntries = all;
-        // сахар для графика: ~10 часов истории
-        return fetch(NS_URL + '/api/v1/entries.json?count=120')
+        // сахар для графика и суточного анализа: ~сутки истории
+        return fetch(NS_URL + '/api/v1/entries.json?count=320')
           .then(function (r) { return r.json(); })
           .catch(function () { return journalBgData; })
           .then(function (bg) {
             if (bg && bg.length) journalBgData = bg;
             fillBgHeader(journalBgData, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
             renderJournalChart(all);
+            renderDayStats(all);
             renderJList(all);
           });
       });
@@ -2527,12 +2543,13 @@
 
   // кнопка 🔄 на карточке сахара журнала: обновить сахар и перерисовать
   function jRefresh() {
-    fetch(NS_URL + '/api/v1/entries.json?count=120')
+    fetch(NS_URL + '/api/v1/entries.json?count=320')
       .then(function (r) { return r.json(); })
       .then(function (bg) {
         if (bg && bg.length) journalBgData = bg;
         fillBgHeader(journalBgData, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
         renderJournalChart(jLastEntries);
+        renderDayStats(jLastEntries);
       })
       .catch(function () {
         fillBgHeader(null, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
@@ -2552,6 +2569,70 @@
       }
     }
     return pts[pts.length - 1].sgv / MGDL_PER_MMOL;
+  }
+
+  // ===== АНАЛИЗ ЗА СУТКИ: время в диапазоне, средние, приёмы, вывод =====
+  function renderDayStats(entries) {
+    var now = Date.now();
+    var t0 = now - 24 * 3600 * 1000;
+    var pts = (journalBgData || []).filter(function (e) {
+      return e.sgv !== undefined && e.date >= t0 && e.date <= now;
+    }).sort(function (a, b) { return a.date - b.date; });
+    var elNote = document.getElementById('jStatsNote');
+    if (!elNote) return;
+    if (pts.length < 12) {
+      ['jTirLow', 'jTirIn', 'jTirHigh'].forEach(function (id) {
+        document.getElementById(id).textContent = '—';
+      });
+      elNote.textContent = 'мало данных датчика за сутки';
+      return;
+    }
+    var mmol = pts.map(function (e) { return e.sgv / MGDL_PER_MMOL; });
+    var sum = 0, low = 0, inR = 0, high = 0;
+    mmol.forEach(function (v) {
+      sum += v;
+      if (v < BG_LOW) low++; else if (v > BG_HIGH) high++; else inR++;
+    });
+    var n = mmol.length;
+    var pc = function (k) { return Math.round(k / n * 100) + '%'; };
+    document.getElementById('jTirLow').textContent = pc(low);
+    document.getElementById('jTirIn').textContent = pc(inR);
+    document.getElementById('jTirHigh').textContent = pc(high);
+    var avg = sum / n;
+    var mn = Math.min.apply(null, mmol);
+    var mx = Math.max.apply(null, mmol);
+    // ночь: точки от 00:00 до 06:00
+    var nSum = 0, nCnt = 0;
+    pts.forEach(function (e) {
+      var h = new Date(e.date).getHours();
+      if (h < 6) { nSum += e.sgv / MGDL_PER_MMOL; nCnt++; }
+    });
+    // записи за сутки
+    var meals = 0, totXe = 0, totIns = 0;
+    (entries || []).forEach(function (t) {
+      var te = new Date(t.created_at).getTime();
+      if (te < t0 || te > now) return;
+      if (t.xe > 0) { meals++; totXe += t.xe; }
+      if (t.ins > 0) totIns += t.ins;
+    });
+    // вывод
+    var tips = [];
+    if (inR / n < 0.5) tips.push('меньше половины суток в диапазоне — стоит обсудить корректировку');
+    else if (inR / n >= 0.7) tips.push('хороший контроль');
+    if (low / n >= 0.04) tips.push('были низкие значения — проверьте, не слишком ли активный инсулин');
+    if (mn < 3.5) tips.push('была гипо ниже 3,5');
+    if (nCnt > 10) {
+      var navg = nSum / nCnt;
+      if (navg > 8) tips.push('ночь высокая (ср. ' + fmtBg(navg) + ')');
+      else if (navg < 4.5) tips.push('ночь низкая (ср. ' + fmtBg(navg) + ')');
+    }
+    var html = '<b>ср. ' + fmtBg(avg) + '</b> · мин ' + fmtBg(mn) +
+      ' · макс ' + fmtBg(mx) +
+      (nCnt > 10 ? ' · ночь ср. ' + fmtBg(nSum / nCnt) : '') +
+      ' · приёмов ' + meals + ' (' + (Math.round(totXe * 10) / 10).toString().replace('.', ',') + ' ХЕ) · ' +
+      (Math.round(totIns * 10) / 10).toString().replace('.', ',') + ' ед';
+    if (tips.length) html += '<br>' + tips.map(function (s) { return '• ' + s; }).join('<br>');
+    elNote.innerHTML = html;
   }
 
   function renderJournalChart(entries) {
