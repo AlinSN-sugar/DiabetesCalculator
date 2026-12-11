@@ -564,19 +564,6 @@
     </div>
     <div class="note" style="margin:8px 2px 0">🟠 приём пищи · 🔵 инсулин · <span style="color:#FF3B30">– –</span> прогноз</div>
 
-    <!-- анализ за сутки (сворачивается, состояние — в localStorage jStatsFold) -->
-    <div class="card white">
-      <div class="card-title" style="cursor:pointer" onclick="toggleJStats()"><span class="j-chev" id="jStatsChev">▸</span> <span>📊 Анализ за сутки</span> <button class="meal-clear" onclick="event.stopPropagation(); openDayReport()" title="Отчёт для печати (PDF)">📄</button></div>
-      <div id="jStatsBody" class="hidden">
-        <div class="j-tirrow">
-          <div class="j-tir"><div class="n" id="jTirLow" style="color:#FF3B30">—</div><div class="t">ниже 4</div></div>
-          <div class="j-tir"><div class="n" id="jTirIn" style="color:#248A3D">—</div><div class="t">в диапазоне 4–10</div></div>
-          <div class="j-tir"><div class="n" id="jTirHigh" style="color:#FF9500">—</div><div class="t">выше 10</div></div>
-        </div>
-        <div class="note" id="jStatsNote">считаю…</div>
-      </div>
-    </div>
-
     <!-- форма новой записи: порядок карточек как в Дневнике -->
     <div class="card green">
       <div class="card-title"><span>🥖 Углеводы в 100 г продукта</span><button class="meal-clear hidden" id="jCarbsClearBtn" onclick="jClearFree()" title="Очистить поля">🗑</button></div>
@@ -639,6 +626,19 @@
     <div class="formula" id="jFormula">Введите углеводы, чтобы увидеть расчёт</div>
 
     <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
+
+    <!-- анализ за сутки (сворачивается, состояние — в localStorage jStatsFold) -->
+    <div class="card white">
+      <div class="card-title" style="cursor:pointer" onclick="toggleJStats()"><span class="j-chev" id="jStatsChev">▸</span> <span>📊 Анализ за сутки</span> <button class="meal-clear" onclick="event.stopPropagation(); openDayReport()" title="Отчёт для печати (PDF)">📄</button></div>
+      <div id="jStatsBody" class="hidden">
+        <div class="j-tirrow">
+          <div class="j-tir"><div class="n" id="jTirLow" style="color:#FF3B30">—</div><div class="t">ниже 4</div></div>
+          <div class="j-tir"><div class="n" id="jTirIn" style="color:#248A3D">—</div><div class="t">в диапазоне 4–10</div></div>
+          <div class="j-tir"><div class="n" id="jTirHigh" style="color:#FF9500">—</div><div class="t">выше 10</div></div>
+        </div>
+        <div class="note" id="jStatsNote">считаю…</div>
+      </div>
+    </div>
 
     <!-- список записей -->
     <div class="card white">
