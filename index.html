@@ -2980,8 +2980,25 @@
     try {
       var now = Date.now();
       var hist = jFcLoad().filter(function (s) { return now - s.ts < 24 * 3600 * 1000; });
-      // не чаще раза в 10 минут — чтобы не забивать хранилище
-      if (hist.length && now - hist[hist.length - 1].ts < 10 * 60000) return;
+      // прогноз живёт до изменения: пока новый совпадает с последним
+      // сохранённым, дубль не создаётся; новый — только при расхождении
+      var last = hist.length ? hist[hist.length - 1] : null;
+      if (last) {
+        var maxDev = 0, pairs = 0;
+        fc.forEach(function (p) {
+          for (var i = 0; i < last.pts.length; i++) {
+            if (Math.abs(last.pts[i][0] - p.t) <= 7 * 60000) {
+              pairs++;
+              maxDev = Math.max(maxDev, Math.abs(last.pts[i][1] - p.mmol));
+              break;
+            }
+          }
+        });
+        // совпадающие точки есть и расход не больше 0,5 ммоль — прогноз тот же
+        if (pairs > 2 && maxDev < 0.5) return;
+        // защита от дёргания датчика: новый вариант не чаще раза в 3 минуты
+        if (now - last.ts < 3 * 60000) return;
+      }
       hist.push({ ts: now, pts: fc.map(function (p) { return [p.t, Math.round(p.mmol * 100) / 100]; }) });
       while (hist.length > 60) hist.shift();
       localStorage.setItem('jFcHist', JSON.stringify(hist));
