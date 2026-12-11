@@ -541,7 +541,7 @@
 
     <!-- анализ за сутки -->
     <div class="card white">
-      <div class="card-title">📊 Анализ за сутки</div>
+      <div class="card-title"><span>📊 Анализ за сутки</span> <button class="meal-clear" onclick="openDayReport()" title="Отчёт для печати (PDF)">📄</button></div>
       <div class="j-tirrow">
         <div class="j-tir"><div class="n" id="jTirLow" style="color:#FF3B30">—</div><div class="t">ниже 4</div></div>
         <div class="j-tir"><div class="n" id="jTirIn" style="color:#248A3D">—</div><div class="t">в диапазоне 4–10</div></div>
@@ -2730,6 +2730,175 @@
       (Math.round(totIns * 10) / 10).toString().replace('.', ',') + ' ед';
     if (tips.length) html += '<br>' + tips.map(function (s) { return '• ' + s; }).join('<br>');
     elNote.innerHTML = html;
+  }
+
+  // ===== ОТЧЁТ ЗА СУТКИ (кнопка 📄): печать/PDF из уже загруженных данных =====
+  function dayReportHtml() {
+    var isf = parseNum(getVal('isf')) || ISF_DEFAULT;
+    var target = parseNum(getVal('target'));
+    var now = Date.now(), t0 = now - 24 * 3600 * 1000;
+    var pts = (journalBgData || []).filter(function (e) { return e.sgv !== undefined && e.date >= t0 - 20 * 60000 && e.date <= now; })
+      .sort(function (a, b) { return a.date - b.date; })
+      .map(function (e) { return { t: e.date, v: e.sgv / MGDL_PER_MMOL }; });
+    var entries = (jLastEntries || []).map(function (e) {
+      return { ms: new Date(e.created_at).getTime(), xe: e.xe || 0, ins: e.ins || 0,
+               recIns: e.recIns || null, mode: e.mode || '', note: e.note || '' };
+    }).filter(function (e) { return e.ms >= t0 && e.ms <= now; })
+      .sort(function (a, b) { return a.ms - b.ms; });
+    function sugarAt(ms) {
+      if (pts.length < 2) return null;
+      if (ms < pts[0].t - 20 * 60000 || ms > pts[pts.length - 1].t + 20 * 60000) return null;
+      for (var i = 0; i < pts.length - 1; i++) {
+        var a = pts[i], b = pts[i + 1];
+        if (ms >= a.t && ms <= b.t) {
+          if (b.t === a.t) return a.v;
+          return Math.round((a.v + (b.v - a.v) * (ms - a.t) / (b.t - a.t)) * 10) / 10;
+        }
+      }
+      return pts[pts.length - 1].v;
+    }
+    function recDose(e) {
+      if (e.recIns) return e.recIns;
+      var rec = e.xe > 0 ? e.xe * insPerXeAt(new Date(e.ms)) : 0;
+      var s = sugarAt(e.ms);
+      if (s !== null && s > target) rec += (s - target) / isf;
+      return rec > 0 ? Math.round(rec * 10) / 10 : null;
+    }
+    // статистика
+    var n = Math.max(1, pts.length), low = 0, inR = 0, high = 0, sum = 0, nightSum = 0, nightCnt = 0;
+    pts.forEach(function (e) {
+      sum += e.v;
+      if (new Date(e.t).getHours() < 6) { nightSum += e.v; nightCnt++; }
+      if (e.v < BG_LOW) low++; else if (e.v > BG_HIGH) high++; else inR++;
+    });
+    function pc(k) { return Math.round(k / n * 100); }
+    var mn = Math.min.apply(null, pts.map(function (e) { return e.v; }));
+    var mx = Math.max.apply(null, pts.map(function (e) { return e.v; }));
+    var totXe = 0, totIns = 0, meals = 0;
+    entries.forEach(function (e) { if (e.xe > 0) { meals++; totXe += e.xe; } if (e.ins > 0) totIns += e.ins; });
+    var stats = 'ср. <b>' + fmt(sum / n) + '</b> · мин ' + fmt(mn) + ' · макс ' + fmt(mx) +
+      (nightCnt > 5 ? ' · ночь ср. ' + fmt(nightSum / nightCnt) : '') +
+      ' · приёмов ' + meals + ' (' + fmt(totXe) + ' ХЕ) · ' + fmt(totIns) + ' ед';
+    // таблица событий
+    var rows = entries.map(function (e) {
+      var s = sugarAt(e.ms);
+      var what = e.xe > 0 ? ('приём ' + fmt(e.xe) + ' ХЕ' + (e.ins <= 0 ? ' (без подкола)' : ''))
+               : (e.ins > 0 ? 'подкол' : 'запись');
+      if (e.mode && e.mode !== 'normal') what += ' (' + e.mode + ')';
+      if (e.note) what += ' — ' + e.note.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      var rec = recDose(e);
+      return '<tr><td>' + jSugarClock(e.ms) + '</td><td>' + (s === null ? '—' : fmt(s)) + '</td><td>' + what +
+        '</td><td>' + (rec ? fmt(rec) + ' ед' : '—') + ' → ' +
+        (e.ins > 0 ? "<span class='miss'>" + fmt(e.ins) + ' ед</span>' : '—') + '</td></tr>';
+    }).join('');
+    // график: факт + ожидание + пики + маркеры доз
+    var chart = '';
+    if (pts.length >= 2) {
+      var W = 740, H = 300, padL = 28, padR = 34, padT = 14, padB = 22;
+      var vMax = Math.max(22, Math.ceil(mx) + 1);
+      function SX(ms) { return (padL + (ms - t0) / (now - t0) * (W - padL - padR)).toFixed(1); }
+      function SY(v) { return (padT + (1 - (v - 4) / (vMax - 4)) * (H - padT - padB)).toFixed(1); }
+      var s = [];
+      for (var v = 4; v <= vMax; v += 2) {
+        s.push("<line x1='" + padL + "' y1='" + SY(v) + "' x2='" + (W - padR) + "' y2='" + SY(v) +
+          "' stroke='" + (v === BG_LOW || v === BG_HIGH ? '#c7c7cc' : '#ebebf0') + "'/>");
+        s.push("<text x='" + (padL - 4) + "' y='" + (+SY(v) + 3) + "' font-size='9' fill='#8E8E93' text-anchor='end'>" + v + '</text>');
+      }
+      var d0 = new Date(t0); d0.setHours(0, 0, 0, 0);
+      for (var h = d0.getTime(); h <= now; h += 4 * 3600 * 1000) {
+        s.push("<line x1='" + SX(h) + "' y1='" + SY(4) + "' x2='" + SX(h) + "' y2='" + (H - padB) + "' stroke='#ebebf0'/>");
+        s.push("<text x='" + SX(h) + "' y='" + (H - 6) + "' font-size='9' fill='#8E8E93' text-anchor='middle'>" + jSugarClock(h) + '</text>');
+      }
+      s.push("<polyline points='" + pts.map(function (e) { return SX(e.t) + ',' + SY(e.v); }).join(' ') +
+        "' fill='none' stroke='#FF9500' stroke-width='2' stroke-linecap='round'/>");
+      var peaks = [];
+      for (var i = 3; i < pts.length - 3; i++) {
+        var wmin = 99, wmax = 0;
+        for (var j = i - 3; j <= i + 3; j++) { wmin = Math.min(wmin, pts[j].v); wmax = Math.max(wmax, pts[j].v); }
+        if (pts[i].v === wmax && pts[i].v - wmin >= 1) peaks.push(pts[i]);
+      }
+      peaks.sort(function (a, b) { return b.v - a.v; });
+      var kept = [];
+      peaks.forEach(function (p) {
+        if (kept.length < 4 && kept.every(function (k) { return Math.abs(k.t - p.t) >= 60 * 60000; })) kept.push(p);
+      });
+      kept.forEach(function (p) {
+        s.push("<circle cx='" + SX(p.t) + "' cy='" + SY(p.v) + "' r='2.8' fill='#FF3B30'/>");
+        s.push("<text x='" + SX(p.t) + "' y='" + (+SY(p.v) - 6) + "' font-size='10' fill='#FF3B30' font-weight='700' text-anchor='middle'>" + fmt(p.v) + '</text>');
+      });
+      if (entries.length) {
+        var first = entries[0].ms;
+        var sBase = sugarAt(first - 2 * 60000); if (sBase === null) sBase = pts[0].v;
+        var gDia = 0.995, expPts = [];
+        for (var m = first; m <= now; m += 10 * 60000) {
+          var bgv = sBase;
+          entries.forEach(function (e) {
+            var dt = (m - e.ms) / 60000;
+            if (dt <= 0) return;
+            if (e.xe > 0) bgv += e.xe * isf * insPerXeAt(new Date(e.ms)) * (1 - (1 + dt / 55) * Math.exp(-dt / 55));
+            if (e.ins > 0) { var u = dt / 50; bgv -= e.ins * isf * (1 - (1 + u + u * u / 2) * Math.exp(-u)) / gDia; }
+          });
+          expPts.push(SX(m) + ',' + SY(Math.min(35, Math.max(1, bgv))));
+        }
+        s.push("<polyline points='" + expPts.join(' ') + "' fill='none' stroke='#FF3B30' stroke-width='1.4' stroke-dasharray='5 4'/>");
+      }
+      entries.forEach(function (e) {
+        if (e.ins <= 0) return;
+        var sy = sugarAt(e.ms); if (sy === null) return;
+        s.push("<circle cx='" + SX(e.ms) + "' cy='" + SY(sy) + "' r='3.5' fill='" + (e.xe > 0 ? '#5856D6' : '#007AFF') + "'/>");
+      });
+      chart = '<h2>График (24 ч): факт, ожидание по коэффициентам, пики</h2>' +
+        "<svg style='width:100%;height:auto' viewBox='0 0 740 300'>" + s.join('') + '</svg>' +
+        "<div class='sub'>🟠 сахар · – – ожидание по коэффициентам из записей журнала · 🔴 пики · 🔵 подкол · 🟣 подкол с едой</div>";
+    }
+    var dayDate = new Date(now).toLocaleDateString('ru-RU');
+    var genDate = new Date().toLocaleString('ru-RU');
+    return '<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '<title>Отчёт за сутки ' + dayDate + '</title><style>' +
+      '@page { size: A4; margin: 9mm; }' +
+      "body { font-family: 'Segoe UI', Arial, sans-serif; color: #1c1c1e; font-size: 13px; margin: 0; padding: 10px; }" +
+      'h1 { font-size: 17px; margin: 0 0 2px; } h2 { font-size: 14px; margin: 12px 0 4px; }' +
+      ".sub { color: #8E8E93; font-size: 10.5px; margin-bottom: 6px; }" +
+      'table { border-collapse: collapse; width: 100%; margin: 5px 0; }' +
+      'th, td { border: 1px solid #d1d1d6; padding: 4px 7px; text-align: left; font-size: 12px; }' +
+      'th { background: #f2f2f7; }' +
+      '.miss { color: #FF3B30; font-weight: 700; }' +
+      ".note { background: #f2f2f7; border-radius: 6px; padding: 7px 10px; margin: 5px 0; }" +
+      "@media print { body { padding: 0; } .noprint { display: none; } }" +
+      '</style></head><body>' +
+      '<div class="noprint" style="text-align:right;margin-bottom:4px">' +
+      '<button onclick="window.print()" style="font-size:15px;padding:8px 14px;border-radius:8px;border:none;background:#248A3D;color:#fff;font-weight:700">🖨 Печать / Сохранить PDF</button></div>' +
+      '<h1>Отчёт за сутки — ' + dayDate + '</h1>' +
+      "<div class='sub'>Калькулятор диабетика · журнал + датчик Libre 2 (Nightscout) · сформирован " + genDate + '</div>' +
+      "<div class='note'><b>Время в диапазоне:</b> <span class='miss'>" + pc(low) + '%</span> ниже 4 · ' +
+      "<b style='color:#248A3D'>" + pc(inR) + "%</b> в диапазоне 4–10 · " +
+      "<b style='color:#FF9500'>" + pc(high) + '%</b> выше 10 · ' + stats + '</div>' +
+      '<h2>События (рекомендовано → введено)</h2>' +
+      "<table><tr><th style='width:50px'>Время</th><th style='width:50px'>Сахар</th><th>Событие</th><th style='width:26%'>Рекомендовано → введено</th></tr>" +
+      (rows || "<tr><td colspan='4'>записей за сутки нет</td></tr>") + '</table>' +
+      chart +
+      "<div class='note'><b>Как читать отчёт:</b> колонка «Рекомендовано» — расчёт приложения на момент записи " +
+      '(еда по коэффициенту времени + корректировка по сахару). Если введено меньше — сахар, скорее всего, ' +
+      'пойдёт выше ожидания: сравнивайте пунктир ожидания с оранжевым фактом.</div>' +
+      '</body></html>';
+  }
+  // «ЧЧ:ММ» для отчёта (отдельная функция, чтобы не зависеть от контекста графика)
+  function jSugarClock(ms) {
+    var d = new Date(ms);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function openDayReport() {
+    var w = window.open('', '_blank');
+    if (!w) {
+      alert('Разрешите всплывающие окна — отчёт открывается в новой вкладке.');
+      return;
+    }
+    w.document.open();
+    w.document.write(dayReportHtml());
+    w.document.close();
   }
 
   function renderJournalChart(entries) {
