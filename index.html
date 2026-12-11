@@ -517,7 +517,7 @@
     </div>
 
     <div class="card green">
-      <div class="card-title" style="white-space:nowrap;font-size:12.5px"><span>🥖 Введи для расчёта или выбери из Продуктов</span><button class="meal-clear hidden" id="carbsClearBtn" onclick="clearCarbs()" title="Очистить поля">🗑</button></div>
+      <div class="card-title" style="white-space:nowrap;font-size:12.5px"><span>🥖 Введи для расчёта или выбери из Продуктов</span><button class="meal-clear hidden" id="carbsClearBtn" onclick="clearCarbs()" title="Очистить поля">🗑</button><button class="meal-clear hidden" id="mealClearBtn" onclick="clearMeal()" title="Очистить приём пищи">🗑</button></div>
       <div class="carbs-row carbs3">
         <div class="field">
           <input id="carbs" type="text" inputmode="decimal" placeholder="Углеводов в 100 г, г">
@@ -529,11 +529,7 @@
           <input id="giInput" type="text" inputmode="decimal" placeholder="ГИ 0–100 (необяз.)">
         </div>
       </div>
-    </div>
-
-    <div class="card white">
-      <div class="card-title"><span>🍽 Текущий приём пищи</span><button class="meal-clear hidden" id="mealClearBtn" onclick="clearMeal()" title="Очистить приём пищи">🗑</button></div>
-      <div class="meal-dup" id="mealDup">—</div>
+      <div class="meal-dup" id="mealDup">здесь будет список при выборе Продуктов</div>
     </div>
 
     <div class="res-label">Расчетные значения (можно менять вручную или просто ввести)</div>
@@ -585,7 +581,7 @@
           <input id="jGi" type="text" inputmode="decimal" placeholder="ГИ 0–100 (необяз.)">
         </div>
       </div>
-      <div class="meal-dup" id="jMealDup">— здесь будет список при выборе Продуктов</div>
+      <div class="meal-dup" id="jMealDup">здесь будет список при выборе Продуктов</div>
     </div>
 
     <div class="card white">
@@ -1662,6 +1658,7 @@
     document.getElementById('mealClearBtn').classList.toggle('hidden', !meal.length);
     md.textContent = '';
     if (meal.length) {
+      md.style.color = '';
       var total = mealTotalCarbs();
       meal.forEach(function (m, i) {
         if (i) md.appendChild(document.createElement('br'));
@@ -1673,7 +1670,8 @@
       tot.textContent = 'Итого: ' + fmt(total) + ' г у/в';
       md.appendChild(tot);
     } else {
-      md.textContent = '—';
+      md.textContent = 'здесь будет список при выборе Продуктов';
+      md.style.color = '#8E8E93';
     }
   }
 
@@ -2255,7 +2253,7 @@
       tot.textContent = 'Итого: ' + fmt(jAttachCarbs()) + ' г у/в';
       md.appendChild(tot);
     } else {
-      md.textContent = '— здесь будет список при выборе Продуктов';
+      md.textContent = 'здесь будет список при выборе Продуктов';
       md.style.color = '#8E8E93';
     }
     jAutoXe();
