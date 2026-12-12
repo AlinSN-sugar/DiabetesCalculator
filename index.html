@@ -324,6 +324,18 @@
   #settingsView .carbs-row { padding: 2px 4px 0; gap: 12px; margin-top: 4px; }
   #settingsView .carbs-row:not(#sensorRow) input { padding: 3px 8px; font-size: 15px; height: 30px; }
   #settingsView .carbs-row label { font-size: 10.5px; color: #8E8E93; }
+  /* сворачиваемые карточки настроек */
+  #settingsView .card-title.foldable { cursor: pointer; }
+  #settingsView .card-title .set-chev { color: #8E8E93; display: inline-block; width: 14px; }
+  /* базальный профиль помпы: 24 часовых поля */
+  .basal-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px 6px; padding: 2px 4px 0; }
+  .basal-grid .bcell { display: flex; flex-direction: column; }
+  .basal-grid label { font-size: 9.5px; color: #8E8E93; text-align: center; margin-bottom: 2px; }
+  .basal-grid input {
+    width: 100%; margin: 0; height: 28px; padding: 2px 2px;
+    font-size: 12.5px; text-align: center; border-radius: 8px;
+  }
+  .basal-note { font-size: 10.5px; color: #8E8E93; padding: 4px 4px 0; }
   #settingsView .card > .note { margin: 2px 4px 2px; }
   #settingsView .note { margin-top: 4px; }
   #target, #perXe { background: rgba(52,199,89,.16); color: #1B5E20; font-weight: 600; }  /* зелёная заливка */
@@ -395,7 +407,9 @@
   /* заблокированные поля настроек */
   #settingsView.locked .set-col input,
   #settingsView.locked .carbs-row input,
-  #settingsView.locked .carbs-row label {
+  #settingsView.locked .carbs-row label,
+  #settingsView.locked .basal-grid input,
+  #settingsView.locked .basal-grid label {
     pointer-events: none; opacity: .5;
   }
   /* плашка «на сервере новые настройки» */
@@ -647,7 +661,8 @@
   <!-- ================= ВКЛАДКА НАСТРОЙКИ ================= -->
   <div class="view" id="settingsView">
     <div class="card white">
-      <div class="card-title">⚙ Настройки индивидуальные</div>
+      <div class="card-title foldable" onclick="toggleSetCard('personal')"><span class="set-chev" id="setChev-personal">▾</span>⚙ Настройки индивидуальные</div>
+      <div id="setBody-personal">
       <div class="set-grid">
         <div class="set-col">
           <div class="field">
@@ -693,9 +708,11 @@
           <input id="trendWarn" type="text" inputmode="decimal" value="5.5">
         </div>
       </div>
+      </div>
     </div>
     <div class="card white">
-      <div class="card-title">💉 Accu-Chek Combo</div>
+      <div class="card-title foldable" onclick="toggleSetCard('pump')"><span class="set-chev" id="setChev-pump">▾</span>💉 Accu-Chek Combo</div>
+      <div id="setBody-pump">
       <div class="set-grid">
         <div class="set-col">
           <div class="field">
@@ -738,9 +755,25 @@
           <div class="note" id="pumpNeedleNote"></div>
         </div>
       </div>
+      <div class="note" style="margin-top:8px">Базальный профиль помпы, ед/ч — 24 часовых интервала</div>
+      <div class="basal-grid" id="basalGrid"></div>
+      <div class="basal-note">Интервалы по 1 ч, как в помпе: 00 — это 00:00–01:00. Шаг: 0,01 до 1,0 ед/ч, дальше 0,05.</div>
+      <div class="carbs-row" style="margin-top:8px">
+        <div class="field">
+          <label>ВБС, % (врем. базальная скорость)</label>
+          <input id="pumpTbr" type="text" inputmode="decimal" placeholder="0–250, шаг 10">
+          <div class="note" id="pumpTbrNote"></div>
+        </div>
+        <div class="field">
+          <label>ВБС активна ещё, ч</label>
+          <input id="pumpTbrLeft" type="text" inputmode="decimal" placeholder="напр., 1.5">
+        </div>
+      </div>
+      </div>
     </div>
     <div class="card white">
-      <div class="card-title">ᛒ Libre 2</div>
+      <div class="card-title foldable" onclick="toggleSetCard('libre')"><span class="set-chev" id="setChev-libre">▾</span>ᛒ Libre 2</div>
+      <div id="setBody-libre">
       <div class="carbs-row" id="sensorRow">
         <div class="field">
           <label>Установлен</label>
@@ -756,6 +789,7 @@
         </div>
       </div>
       <div class="note" id="sensorNote"></div>
+      </div>
     </div>
     <!-- хранилище журнала -->
     <div class="card white" id="ghCard">
@@ -773,7 +807,8 @@
       </div>
     </div>
     <div class="card white" id="syncCard">
-      <div class="card-title">☁ Синхронизация</div>
+      <div class="card-title foldable" onclick="toggleSetCard('sync')"><span class="set-chev" id="setChev-sync">▾</span>☁ Синхронизация</div>
+      <div id="setBody-sync">
       <div class="sync-row">
         <span class="sync-label">На сервере:</span>
         <span class="sync-status" id="syncStatus">проверяю…</span>
@@ -788,6 +823,7 @@
         <input id="apiSecret" type="password" placeholder="ввести один раз, хранится в телефоне">
       </div>
       <div class="lock-btn" id="lockBtn">🔒 Настройки заблокированы: нет (удерживайте 2 с)</div>
+      </div>
     </div>
   </div>
 
@@ -1417,8 +1453,33 @@
   }
 
   // ================= НАСТРОЙКИ ПОМПЫ =================
+  // базальный профиль: 24 часовых интервала, как в помпе (00:00–01:00 … 23:00–00:00);
+  // ВБС — временная базальная скорость в % от профиля (в помпе шаг 10%, до 250%)
+  (function buildBasalGrid() {
+    var grid = document.getElementById('basalGrid');
+    if (!grid) return;
+    for (var h = 0; h < 24; h++) {
+      var cell = document.createElement('div');
+      cell.className = 'bcell';
+      var lbl = document.createElement('label');
+      lbl.textContent = (h < 10 ? '0' : '') + h;
+      var inp = document.createElement('input');
+      inp.id = 'basal' + h;
+      inp.type = 'text';
+      inp.inputMode = 'decimal';
+      inp.value = '0.8'; // текущая базальная — как отправная точка профиля
+      cell.appendChild(lbl);
+      cell.appendChild(inp);
+      grid.appendChild(cell);
+    }
+  })();
   var PUMP_FIELDS = ['pumpDia', 'pumpBasal', 'pumpStep',
-                     'pumpMax', 'pumpTarget', 'pumpPeak'];
+                     'pumpMax', 'pumpTarget', 'pumpPeak',
+                     'pumpTbr', 'pumpTbrLeft',
+                     'basal0', 'basal1', 'basal2', 'basal3', 'basal4', 'basal5',
+                     'basal6', 'basal7', 'basal8', 'basal9', 'basal10', 'basal11',
+                     'basal12', 'basal13', 'basal14', 'basal15', 'basal16', 'basal17',
+                     'basal18', 'basal19', 'basal20', 'basal21', 'basal22', 'basal23'];
   // все синхронизируемые настройки: коэффициенты + помпа + датчик
   var SYNC_KEYS = SETTINGS_KEYS.concat(PUMP_FIELDS,
                 ['pumpSet', 'pumpNeedle', 'sensorSet', 'sensorTime', 'sensorLife']);
@@ -1453,9 +1514,53 @@
     note('pumpNeedle', 'pumpNeedleNote', 3);
   }
 
+  // подсказка ВБС: итоговая скорость текущего часа с учётом процента
+  function updateTbrNote() {
+    var n = document.getElementById('pumpTbrNote');
+    if (!n) return;
+    var pct = parseNum(getVal('pumpTbr'));
+    var base = parseNum(getVal('basal' + new Date().getHours()));
+    if (pct > 0 && base > 0) {
+      n.textContent = 'сейчас: ' + (Math.round(base * pct) / 100).toFixed(2).replace('.', ',') +
+        ' ед/ч вместо ' + String(base).replace('.', ',');
+    } else if (pct > 0) {
+      n.textContent = 'базальная этого часа не задана';
+    } else {
+      n.textContent = '';
+    }
+  }
+
+  // сворачиваемые карточки настроек (состояние в localStorage setFold)
+  function toggleSetCard(key) {
+    var body = document.getElementById('setBody-' + key);
+    var chev = document.getElementById('setChev-' + key);
+    if (!body) return;
+    var folded = !body.classList.contains('hidden');
+    try {
+      var m = JSON.parse(localStorage.getItem('setFold') || '{}');
+      m[key] = folded;
+      localStorage.setItem('setFold', JSON.stringify(m));
+    } catch (e) { /* приватный режим */ }
+    body.classList.toggle('hidden', folded);
+    if (chev) chev.textContent = folded ? '▸' : '▾';
+  }
+  function applySetFolds() {
+    var m = {};
+    try { m = JSON.parse(localStorage.getItem('setFold') || '{}'); } catch (e) { m = {}; }
+    Object.keys(m).forEach(function (key) {
+      var body = document.getElementById('setBody-' + key);
+      var chev = document.getElementById('setChev-' + key);
+      if (!body) return;
+      body.classList.toggle('hidden', !!m[key]);
+      if (chev) chev.textContent = m[key] ? '▸' : '▾';
+    });
+  }
+
   PUMP_FIELDS.forEach(function (id) {
     document.getElementById(id).addEventListener('input', function () {
       savePumpSettings();
+      // подсказка ВБС зависит от процента и базальной текущего часа
+      if (id === 'pumpTbr' || id === 'pumpTbrLeft' || id.indexOf('basal') === 0) updateTbrNote();
       // данные полей помпы пока не используются в расчётах
     });
   });
@@ -3507,6 +3612,8 @@
   } catch (e) {}
   updateSetNote();
   updateSensorNote();
+  applySetFolds(); // применяем сохранённое сворачивание карточек настроек
+  updateTbrNote(); // подсказка ВБС для текущего часа
   renderList();
   renderMeal();
   recalc();
