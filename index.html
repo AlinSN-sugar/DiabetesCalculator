@@ -348,7 +348,7 @@
   #settingsView .note { margin-top: 4px; }
   #target, #perXe { background: rgba(52,199,89,.16); color: #1B5E20; font-weight: 600; }  /* зелёная заливка */
   #insPerXe, #isf { background: rgba(118,118,128,.12); color: #3C3C43; }                  /* серая заливка */
-  .bg-card { position: relative; overflow: hidden; padding-top: 10px; padding-bottom: 6px; min-height: 170px; }
+  .bg-card { position: relative; overflow: hidden; padding-top: 10px; padding-bottom: 6px; min-height: 200px; }
   .bg-card > * { position: relative; z-index: 1; }
   .bg-card .card-title { margin-bottom: 2px; }
   .bg-title { display: flex; align-items: baseline; gap: 8px; }
@@ -386,7 +386,8 @@
   .bg-card.warn-low  { background: #FFF4E5; box-shadow: inset 0 0 0 1.5px rgba(255,149,0,.5); }
   .bg-card.warn-old  { background: #FFFBEA; box-shadow: inset 0 0 0 1.5px rgba(255,204,0,.5); }
   /* карточка журнала выше: график занимает больше места по высоте */
-  #jBgCard { min-height: 170px; } /* карточки и графики Монитора и Журнала — одного размера */
+  /* карточка Журнала — эталон размера (200px), Монитор подогнан под неё */
+  #jBgCard { min-height: 200px; }
 
   /* ---- синхронизация настроек ---- */
   .sync-row {
