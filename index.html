@@ -2000,8 +2000,10 @@
     var dMax = Math.max.apply(null, vals.concat([10]));
     var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
     var half = Math.max((dMax - dMin) / 2 + 2, 7); // минимум ±7 ммоль/л
-    var yLo = Math.max(0, mmolLast - half);
-    var yHi = mmolLast + half;
+    // окно центрировано на текущем сахаре, но не срезает факт и прогноз:
+    // при быстром взлёте вся ровная история ниже осталась бы за краем
+    var yLo = Math.max(0, Math.min(mmolLast - half, dMin - 1));
+    var yHi = Math.max(mmolLast + half, dMax + 1);
     function Y(mmol) { return H - padB - (mmol - yLo) / (yHi - yLo) * (H - padT - padB); }
     // шкала сахара: целевые уровни 4 и 10 (если попадают в окно)
     [4, 10].forEach(function (m) {
@@ -3366,8 +3368,9 @@
     var dMin = Math.min.apply(null, vals.concat([4]));
     var dMax = Math.max.apply(null, vals.concat([10]));
     var half = Math.max((dMax - dMin) / 2 + 2, 7);
-    var yLo = Math.max(0, mmolLast - half);
-    var yHi = mmolLast + half;
+    // окно центрировано на текущем сахаре, но не срезает факт и прогноз
+    var yLo = Math.max(0, Math.min(mmolLast - half, dMin - 1));
+    var yHi = Math.max(mmolLast + half, dMax + 1);
     function Y(mmol) { return H - padB - (mmol - yLo) / (yHi - yLo) * (H - padT - padB); }
     // целевые уровни 4 и 10 — как в Дневнике
     [4, 10].forEach(function (m) {
