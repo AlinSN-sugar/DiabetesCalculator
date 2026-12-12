@@ -2007,29 +2007,34 @@
     }
     // горизонтальная разметка шкалы
     bgGridlines(svg, W, yLo, yHi, Y, padL, padR, tgt !== null ? [4, 10, tgt] : [4, 10]);
-    // шкала времени: начало, «сейчас», конец (при прогнозе — будущее время).
-    // занятые места запоминаем — время пика не должно печататься поверх них
+    // шкала времени: вертикали целых часов с подписями (7:00, 8:00, …).
+    // занятые места запоминаем: «сейчас» и время пика не печатаются поверх них
     var axisTaken = [];
     function axisFree(x) {
       return axisTaken.every(function (tx) { return Math.abs(tx - x) >= 34; });
     }
+    var hour0 = new Date(t0); hour0.setMinutes(0, 0, 0);
+    for (var ht = hour0.getTime() + 3600000; ht <= t1; ht += 3600000) {
+      if (ht <= t0) continue;
+      svg.appendChild(bgChartEl('line',
+        { x1: X(ht), y1: padT, x2: X(ht), y2: H - padB, stroke: '#ebebf0' }));
+      var hx = X(ht);
+      if (hx >= padL + 14 && hx <= W - padR - 14) {
+        var hl = bgChartEl('text',
+          { x: hx, y: H - 2, 'class': 'bg-axis', 'text-anchor': 'middle' });
+        hl.textContent = new Date(ht).getHours() + ':00';
+        svg.appendChild(hl);
+      }
+      axisTaken.push(hx);
+    }
     if (fc) {
-      [[t0, 'start'], [Date.now(), 'middle'], [t1, 'end']].forEach(function (p, i) {
-        var lbl = bgChartEl('text',
-          { x: X(p[0]), y: H - 2, 'class': 'bg-axis', 'text-anchor': p[1] });
-        lbl.textContent = i === 1 ? 'сейчас' : fmtClock(new Date(p[0]));
-        svg.appendChild(lbl);
-        axisTaken.push(X(p[0]));
-      });
-    } else {
-      [0, 0.5, 1].forEach(function (f, i) {
-        var lbl = bgChartEl('text',
-          { x: X(t0 + f * span), y: H - 2, 'class': 'bg-axis',
-            'text-anchor': i === 0 ? 'start' : (i === 2 ? 'end' : 'middle') });
-        lbl.textContent = i === 2 ? 'сейчас' : fmtClock(new Date(t0 + f * span));
-        svg.appendChild(lbl);
-        axisTaken.push(X(t0 + f * span));
-      });
+      if (axisFree(X(Date.now()))) {
+        var nl = bgChartEl('text',
+          { x: X(Date.now()), y: H - 2, 'class': 'bg-axis', 'text-anchor': 'middle' });
+        nl.textContent = 'сейчас';
+        svg.appendChild(nl);
+        axisTaken.push(X(Date.now()));
+      }
     }
     var str = pts.map(function (e) {
       var mmol = Math.min(Math.max(e.sgv / MGDL_PER_MMOL, 1), 35);
@@ -3367,30 +3372,35 @@
     }
     // горизонтальная разметка шкалы
     bgGridlines(svg, W, yLo, yHi, Y, padL, padR, tgt !== null ? [4, 10, tgt] : [4, 10]);
-    // шкала времени — как в Дневнике: начало, «сейчас», конец.
-    // занятые места запоминаем: время пиков прогноза рисуется в тот же ряд,
+    // шкала времени: вертикали целых часов с подписями (7:00, 8:00, …).
+    // занятые места запоминаем: «сейчас» и время пиков рисуются в тот же ряд,
     // и близкие подписи больше не печатаются друг на друге
     var axisTaken = [];
     function axisFree(x) {
       return axisTaken.every(function (tx) { return Math.abs(tx - x) >= 34; });
     }
+    var hour0 = new Date(t0); hour0.setMinutes(0, 0, 0);
+    for (var ht = hour0.getTime() + 3600000; ht <= t1; ht += 3600000) {
+      if (ht <= t0) continue;
+      svg.appendChild(bgChartEl('line',
+        { x1: X(ht), y1: padT, x2: X(ht), y2: H - padB, stroke: '#ebebf0' }));
+      var hx = X(ht);
+      if (hx >= padL + 14 && hx <= W - padR - 14) {
+        var hl = bgChartEl('text',
+          { x: hx, y: H - 2, 'class': 'bg-axis', 'text-anchor': 'middle' });
+        hl.textContent = new Date(ht).getHours() + ':00';
+        svg.appendChild(hl);
+      }
+      axisTaken.push(hx);
+    }
     if (forecasts.length) {
-      [[t0, 'start'], [now, 'middle'], [t1, 'end']].forEach(function (p, i) {
-        var lbl = bgChartEl('text',
-          { x: X(p[0]), y: H - 2, 'class': 'bg-axis', 'text-anchor': p[1] });
-        lbl.textContent = i === 1 ? 'сейчас' : fmtClock(new Date(p[0]));
-        svg.appendChild(lbl);
-        axisTaken.push(X(p[0]));
-      });
-    } else {
-      [0, 0.5, 1].forEach(function (f, i) {
-        var lbl = bgChartEl('text',
-          { x: X(t0 + f * span), y: H - 2, 'class': 'bg-axis',
-            'text-anchor': i === 0 ? 'start' : (i === 2 ? 'end' : 'middle') });
-        lbl.textContent = i === 2 ? 'сейчас' : fmtClock(new Date(t0 + f * span));
-        svg.appendChild(lbl);
-        axisTaken.push(X(t0 + f * span));
-      });
+      if (axisFree(X(now))) {
+        var nl = bgChartEl('text',
+          { x: X(now), y: H - 2, 'class': 'bg-axis', 'text-anchor': 'middle' });
+        nl.textContent = 'сейчас';
+        svg.appendChild(nl);
+        axisTaken.push(X(now));
+      }
     }
     // факт — цвет по текущему сахару, как в Дневнике
     var mmolClamp = function (e) { return Math.min(Math.max(e.sgv / MGDL_PER_MMOL, 1), 35); };
