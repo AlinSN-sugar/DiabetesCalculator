@@ -1270,6 +1270,7 @@
       document.getElementById('tab' + n.charAt(0).toUpperCase() + n.slice(1)).classList.toggle('active', name === n);
     });
     if (name === 'journal') loadJournal();
+    if (name === 'calc') renderBgChart(); // график Монитора мог быть отрисован в скрытом виде
   }
 
   // ================= КАЛЬКУЛЯТОР =================
@@ -1969,127 +1970,10 @@
     return pts;
   }
 
-  function renderBgChart(data) {
-    var svg = document.getElementById('bgChart');
-    while (svg.firstChild) svg.removeChild(svg.firstChild);
-    var pts = data.filter(function (e) { return e.sgv !== undefined; })
-      .sort(function (a, b) { return a.date - b.date; });
-    var cutoff = Date.now() - CHART_HOURS * 3600 * 1000;
-    pts = pts.filter(function (e) { return e.date >= cutoff; });
-    if (pts.length < 2) {
-      svg.classList.add('hidden');
-      return;
-    }
-    svg.classList.remove('hidden'); // снять display:none до измерения размеров
-    // 1:1 координаты — подписи не искажаются
-    var rect = svg.getBoundingClientRect();
-    var W = Math.max(100, Math.round(rect.width));
-    var H = Math.max(40, Math.round(rect.height));
-    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-    var padL = 20, padR = 6, padT = 3, padB = 12;
-    var fc = buildForecast(); // прогноз: есть → ось тянется в будущее
-    var t1 = Date.now() + (fc ? FORECAST_HOURS * 3600 * 1000 : 0);
-    var t0 = pts[0].date;
-    var span = Math.max(t1 - t0, 60000);
-    function X(t) { return padL + (t - t0) / span * (W - padL - padR); }
-    // динамическая шкала: окно по вертикали центрировано на текущем сахаре
-    // и достаточно велико, чтобы вместить историю, прогноз и целевые уровни 4 и 10
-    var vals = pts.map(function (e) { return e.sgv / MGDL_PER_MMOL; });
-    if (fc) fc.forEach(function (p) { vals.push(p.mmol); });
-    var dMin = Math.min.apply(null, vals.concat([4]));
-    var dMax = Math.max.apply(null, vals.concat([10]));
-    var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
-    var half = Math.max((dMax - dMin) / 2 + 2, 7); // минимум ±7 ммоль/л
-    // окно центрировано на текущем сахаре, но не срезает факт и прогноз:
-    // при быстром взлёте вся ровная история ниже осталась бы за краем
-    var yLo = Math.max(0, Math.min(mmolLast - half, dMin - 1));
-    var yHi = Math.max(mmolLast + half, dMax + 1);
-    function Y(mmol) { return H - padB - (mmol - yLo) / (yHi - yLo) * (H - padT - padB); }
-    // шкала сахара: целевые уровни 4 и 10 (если попадают в окно)
-    [4, 10].forEach(function (m) {
-      if (m < yLo || m > yHi) return;
-      svg.appendChild(bgChartEl('line',
-        { x1: padL, y1: Y(m), x2: W - padR, y2: Y(m), 'class': 'bg-target' }));
-      var lbl = bgChartEl('text', { x: 2, y: Y(m) + 3, 'class': 'bg-axis' });
-      lbl.textContent = m;
-      svg.appendChild(lbl);
-    });
-    // цель сахара: сплошная зелёная линия
-    var tgt = parseNum(document.getElementById('target').value);
-    if (tgt !== null && tgt >= yLo && tgt <= yHi) {
-      svg.appendChild(bgChartEl('line',
-        { x1: padL, y1: Y(tgt), x2: W - padR, y2: Y(tgt), 'class': 'bg-target-line' }));
-      var tl = bgChartEl('text', { x: 2, y: Y(tgt) + 3, 'class': 'bg-target-num' });
-      tl.textContent = fmt(tgt);
-      svg.appendChild(tl);
-    }
-    // горизонтальная разметка шкалы
-    bgGridlines(svg, W, yLo, yHi, Y, padL, padR, tgt !== null ? [4, 10, tgt] : [4, 10]);
-    // шкала времени: вертикали целых часов с подписями (7:00, 8:00, …).
-    // занятые места запоминаем: «сейчас» и время пика не печатаются поверх них
-    var axisTaken = [];
-    function axisFree(x) {
-      return axisTaken.every(function (tx) { return Math.abs(tx - x) >= 34; });
-    }
-    var hour0 = new Date(t0); hour0.setMinutes(0, 0, 0);
-    for (var ht = hour0.getTime() + 3600000; ht <= t1; ht += 3600000) {
-      if (ht <= t0) continue;
-      svg.appendChild(bgChartEl('line',
-        { x1: X(ht), y1: padT, x2: X(ht), y2: H - padB, stroke: '#ebebf0' }));
-      var hx = X(ht);
-      if (hx >= padL + 14 && hx <= W - padR - 14) {
-        var hl = bgChartEl('text',
-          { x: hx, y: H - 2, 'class': 'bg-axis', 'text-anchor': 'middle' });
-        hl.textContent = new Date(ht).getHours() + ':00';
-        svg.appendChild(hl);
-      }
-      axisTaken.push(hx);
-    }
-    if (fc) {
-      // вертикаль «сейчас» — от верха до самой оси, без подписи
-      svg.appendChild(bgChartEl('line',
-        { x1: X(Date.now()), y1: padT, x2: X(Date.now()), y2: H - padB, 'class': 'bg-now-line' }));
-      axisTaken.push(X(Date.now())); // место у оси занято линией «сейчас»
-    }
-    var str = pts.map(function (e) {
-      var mmol = Math.min(Math.max(e.sgv / MGDL_PER_MMOL, 1), 35);
-      return X(e.date).toFixed(1) + ',' + Y(mmol).toFixed(1);
-    }).join(' ');
-    var line = bgChartEl('polyline',
-      { id: 'bgLine', points: str, fill: 'none', 'stroke-width': 2 });
-    if (mmolLast > BG_HIGH) line.setAttribute('class', 'high');
-    else if (mmolLast < BG_LOW) line.setAttribute('class', 'low');
-    svg.appendChild(line);
-    // прогноз: пунктир от текущего значения
-    if (fc) {
-      var fstr = fc.map(function (p) {
-        return X(p.t).toFixed(1) + ',' + Y(p.mmol).toFixed(1);
-      }).join(' ');
-      svg.appendChild(bgChartEl('polyline',
-        { points: fstr, 'class': 'bg-forecast', 'stroke-width': 1.6 }));
-      // пик прогноза: цифра у вершины, пунктир вниз и время на шкале
-      var pk = fc.reduce(function (a, b) { return b.mmol > a.mmol ? b : a; }, fc[0]);
-      if (pk.mmol > fc[0].mmol + 0.3) { // показываем только заметный подъём
-        var px = X(pk.t), py = Y(pk.mmol);
-        svg.appendChild(bgChartEl('line',
-          { x1: px, y1: py, x2: px, y2: H - padB, 'class': 'bg-fc-peak-line' }));
-        svg.appendChild(bgChartEl('circle',
-          { cx: px, cy: py, r: 2.5, 'class': 'bg-fc-peak' }));
-        var vt = bgChartEl('text',
-          { x: px, y: py < 14 ? py + 13 : py - 4, 'class': 'bg-fc-peak-txt',
-            'text-anchor': 'middle' });
-        vt.textContent = fmt(pk.mmol);
-        svg.appendChild(vt);
-        var tt = bgChartEl('text',
-          { x: px, y: H - 2, 'class': 'bg-axis', 'text-anchor': 'middle' });
-        if (axisFree(px)) { // близко к «сейчас»/краю — подпись не влезает, пропускаем
-          tt.textContent = fmtClock(new Date(pk.t));
-          svg.appendChild(tt);
-          axisTaken.push(px);
-        }
-      }
-    }
-    svg.classList.remove('hidden');
+  // график Монитора — точная копия графика Журнала:
+  // факт, след прогноза, пунктир, пики, часовые вертикали, маркеры доз
+  function renderBgChart() {
+    renderJournalChart(jLastEntries, 'bgChart');
   }
 
   // шапка карточки сахара — общая для Дневника и Журнала
@@ -3291,8 +3175,9 @@
     });
   }
 
-  function renderJournalChart(entries) {
-    var svg = document.getElementById('jChart');
+  // svgId: куда рисовать ('jChart' — журнал, 'bgChart' — Монитор: график тот же)
+  function renderJournalChart(entries, svgId) {
+    var svg = document.getElementById(svgId || 'jChart');
     if (!svg) return;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     var pts = (journalBgData || []).filter(function (e) { return e.sgv !== undefined; })
@@ -3306,6 +3191,7 @@
     }
     svg.classList.remove('hidden');
     var rect = svg.getBoundingClientRect();
+    if (rect.width < 10) return; // контейнер скрыт (другая вкладка) — рисовать не в что
     var W = Math.max(100, Math.round(rect.width));
     var H = Math.max(60, Math.round(rect.height));
     svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
@@ -3763,9 +3649,12 @@
     navigator.serviceWorker.register('sw.js').catch(function () { });
   }
 
-  // Перестраиваем график при изменении размера окна
+  // Перестраиваем графики при изменении размера окна
   window.addEventListener('resize', function () {
-    if (lastBgData) renderBgChart(lastBgData);
+    renderBgChart();
+    if (document.getElementById('journalView').classList.contains('active')) {
+      renderJournalChart(jLastEntries);
+    }
   });
 </script>
 <div id="reportOverlay">
