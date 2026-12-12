@@ -2130,8 +2130,14 @@
         updateLowBanner(data[0].sgv / MGDL_PER_MMOL);
         updateTrendBanner(data[0].sgv / MGDL_PER_MMOL, data);
         renderBgChart(data);
-        // журнал: те же свежие данные — шапка и график открытой вкладки
-        journalBgData = data;
+        // журнал: не затираем длинную историю коротким набором монитора —
+        // свежий хвост дописывается к ней (отчёту нужны полные сутки)
+        if (journalBgData && journalBgData.length > data.length) {
+          var cut = data[data.length - 1].date;
+          journalBgData = data.concat(journalBgData.filter(function (e) { return e.date < cut; }));
+        } else {
+          journalBgData = data;
+        }
         fillBgHeader(data, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
         if (document.getElementById('journalView').classList.contains('active')) {
           renderJournalChart(jLastEntries);
