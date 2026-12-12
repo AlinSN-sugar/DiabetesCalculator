@@ -1316,6 +1316,21 @@
     return 1 - (1 + u + u * u / 2) * Math.exp(-u);
   }
 
+  // Наклон сахара по последним показаниям, ммоль/мин (для инерции прогноза).
+  // Сравнивается последняя точка с точкой ~15 минутами раньше.
+  function bgTrendPerMin(pts) {
+    if (!pts || pts.length < 2) return 0;
+    var last = pts[pts.length - 1];
+    var older = null;
+    for (var i = pts.length - 2; i >= 0; i--) {
+      if (last.date - pts[i].date >= 15 * 60000) { older = pts[i]; break; }
+    }
+    if (!older) older = pts[0];
+    var mins = (last.date - older.date) / 60000;
+    if (mins < 5) return 0;
+    return ((last.sgv - older.sgv) / MGDL_PER_MMOL) / mins;
+  }
+
   // Активный инсулин (IOB): остаток доз из журнала за DIA часов.
   // Каждая доза учитывается той же кривой, что и прогноз: сколько ей
   // ещё осталось отработать к текущему моменту.
@@ -3318,10 +3333,14 @@
       // прогноз вперёд: от текущего сахара — остаточное действие свежих записей
       var fresh = acting.filter(function (a) { return now - a.te < J_FC_HOURS * 60 * 60000; });
       if (fresh.length) {
+        // инерция: продолжаем текущий наклон сахара с затуханием (~20 мин),
+        // иначе при быстром подъёме/спаде пунктир сразу врёт «плоско»
+        var momentum = Math.max(Math.min(bgTrendPerMin(pts) * 20, 6), -6);
         var fc = [{ t: now, mmol: mmolLast }];
         var tEnd = now + J_FC_HOURS * 3600 * 1000;
         for (var t = now + 600000; t <= tEnd; t += 600000) {
-          var bg = mmolLast;
+          var bg = mmolLast +
+            momentum * (1 - Math.exp(-(t - now) / 60000 / 20));
           fresh.forEach(function (a) {
             var dt = (t - a.te) / 60000;
             var dtn = (now - a.te) / 60000;
