@@ -1224,6 +1224,8 @@
     saveSettings();
     updateSetNote();
     updateSensorNote();
+    updateBasalTotal(); // базальная за сутки — сумма часовых полей
+    updateTbrNote();    // подсказка ВБС по новому профилю
     recalc();
   }
   function settingsSummary() {
@@ -3671,9 +3673,10 @@
   applyJStatsFold(); // «Анализ за сутки» — свёрнута по умолчанию
   applyJListFold(); // «Записи» — свёрнута по умолчанию
   // ---- синхронизация и защита ----
-  // false — карточка «☁ Синхронизация» скрыта и сервер не опрашивается
-  // (вернуть: поставить true и поднять версию кэша в sw.js)
-  var SYNC_ENABLED = false;
+  // true — карточка «☁ Синхронизация» видна: настройки (коэффициенты, помпа,
+  // включая базальный профиль и ВБС) можно сохранять на сервер и применять
+  // на других устройствах. применяется только по подтверждению (баннер).
+  var SYNC_ENABLED = true;
   if (!SYNC_ENABLED) {
     document.getElementById('syncCard').classList.add('hidden');
   } else {
