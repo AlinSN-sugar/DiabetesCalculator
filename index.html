@@ -1480,9 +1480,11 @@
                      'basal6', 'basal7', 'basal8', 'basal9', 'basal10', 'basal11',
                      'basal12', 'basal13', 'basal14', 'basal15', 'basal16', 'basal17',
                      'basal18', 'basal19', 'basal20', 'basal21', 'basal22', 'basal23'];
-  // все синхронизируемые настройки: коэффициенты + помпа + датчик
+  // все синхронизируемые настройки: коэффициенты + помпа + датчик.
+  // Даты катетера/иглы (pumpSet/pumpNeedle) здесь не нужны: они берутся
+  // из журнала и «Отменить последнее» их не трогает.
   var SYNC_KEYS = SETTINGS_KEYS.concat(PUMP_FIELDS,
-                ['pumpSet', 'pumpNeedle', 'sensorSet', 'sensorTime', 'sensorLife']);
+                ['sensorSet', 'sensorTime', 'sensorLife']);
 
   function savePumpSettings() {
     try {
@@ -1581,19 +1583,10 @@
     document.getElementById(id).addEventListener('input', function () {
       savePumpSettings();
       updateSetNote();
-      if (id === 'pumpSet') {
-        // катетер идёт в комплекте с иглой — обновляем и её той же датой
-        var d = getVal('pumpSet');
-        if (d && getVal('pumpNeedle') !== d) {
-          setVal('pumpNeedle', d);
-          savePumpSettings();
-          updateSetNote();
-          jCareRecord('needle', d);
-        }
-        jCareRecord('catheter', d);
-      } else {
-        jCareRecord('needle', getVal(id));
-      }
+      // дата смены живёт в журнале: событие уходит в общий журнал и после
+      // синхронизации подтверждается на всех устройствах. Катетер больше
+      // не перезаписывает дату иглы — они меняются независимо.
+      jCareRecord(id === 'pumpSet' ? 'catheter' : 'needle', getVal(id));
     });
   });
 
@@ -2607,11 +2600,32 @@
 
   function jCareRecord(type, dateStr, timeStr) {
     if (!dateStr || !J_EVENT_LABELS[type]) return;
-    // защита от повторов: одна и та же дата записывается один раз
+    var key = dateStr + ' ' + (timeStr || '');
+    // дубли по журналу: если последнее событие этого типа уже с такой датой —
+    // не пишем повторно (правка с другого устройства уже всё зафиксировала)
+    function locDate(e) {
+      var d = new Date(e.created_at);
+      if (isNaN(d.getTime())) return null;
+      return d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1) +
+             '-' + (d.getDate() < 10 ? '0' : '') + d.getDate();
+    }
+    var lastSame = null;
+    (jLastEntries || []).forEach(function (e) {
+      if (e.type !== type) return;
+      if (!lastSame || new Date(e.created_at) > new Date(lastSame.created_at)) lastSame = e;
+    });
+    if (lastSame && locDate(lastSame) === dateStr) {
+      try {
+        var mark = JSON.parse(localStorage.getItem('careEvents')) || {};
+        mark[type] = key;
+        localStorage.setItem('careEvents', JSON.stringify(mark));
+      } catch (e) {}
+      return;
+    }
+    // защита от повторов на устройстве: одна и та же дата записывается один раз
     var last;
     try { last = JSON.parse(localStorage.getItem('careEvents')) || {}; }
     catch (e) { last = {}; }
-    var key = dateStr + ' ' + (timeStr || '');
     if (last[type] === key) return;
     last[type] = key;
     try { localStorage.setItem('careEvents', JSON.stringify(last)); } catch (e) {}
@@ -2626,6 +2640,31 @@
       note: ''
     };
     jPushEvent(entry).then(function () { loadJournal(); });
+  }
+
+  // Даты смены катетера/иглы живут в журнале: последняя запись соответствующего
+  // типа и есть текущая дата. Журнал общий для всех устройств, поэтому правка
+  // с телефона видна на ПК и наоборот. Локальное значение — только до загрузки.
+  function updateCareDates() {
+    ['pumpSet:catheter', 'pumpNeedle:needle'].forEach(function (pair) {
+      var parts = pair.split(':');
+      var id = parts[0], type = parts[1];
+      var last = null;
+      (jLastEntries || []).forEach(function (e) {
+        if (e.type === type &&
+            (!last || new Date(e.created_at) > new Date(last.created_at))) last = e;
+      });
+      if (!last) return;
+      var d = new Date(last.created_at);
+      if (isNaN(d.getTime())) return;
+      var ds = d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1) +
+               '-' + (d.getDate() < 10 ? '0' : '') + d.getDate();
+      if (getVal(id) !== ds) {
+        setVal(id, ds);
+        try { localStorage.setItem(id, ds); } catch (e) {}
+      }
+    });
+    updateSetNote();
   }
 
   // ---- локальная очередь: записи, которые GitHub пока не принял ----
@@ -2679,6 +2718,8 @@
           return new Date(b.created_at) - new Date(a.created_at);
         });
         jLastEntries = all;
+        // даты смены катетера/иглы — из журнала (общие для всех устройств)
+        updateCareDates();
         // сахар для графика и суточного анализа: ~сутки истории
         return fetch(NS_URL + '/api/v1/entries.json?count=320')
           .then(function (r) { return r.json(); })
@@ -3613,16 +3654,9 @@
       localStorage.setItem('setVer', String(SETTINGS_VER));
     }
   } catch (e) { /* нет доступа к localStorage */ }
-  // Игла меняется вместе с катетером (она в комплекте) — её дата не может
-  // быть старше даты катетера. Если так вышло (например, катетер поменяли
-  // в старой версии приложения) — подтягиваем дату иглы молча.
-  try {
-    var cs = getVal('pumpSet'), ns = getVal('pumpNeedle');
-    if (cs && (!ns || ns < cs)) {
-      setVal('pumpNeedle', cs);
-      localStorage.setItem('pumpNeedle', cs);
-    }
-  } catch (e) {}
+  // Даты смены катетера/иглы больше не «подтягиваются» друг к другу и не
+  // правятся молча при старте: источник — журнал (updateCareDates после
+  // загрузки). Игла и катетер меняются независимо.
   updateSetNote();
   updateSensorNote();
   applySetFolds(); // применяем сохранённое сворачивание карточек настроек
