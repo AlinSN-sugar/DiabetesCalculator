@@ -2014,6 +2014,18 @@
     return (list || []).filter(function (e) { return e && e.sgv > 0; });
   }
 
+  // Слияние потоков сахара: объединение по 30-секундной сетке, без дублей и потерь,
+  // newest-first, хвост обрезается до 400 точек (~33 ч — хватит отчёту за сутки)
+  function bgMerge(oldList, fresh) {
+    var byKey = {};
+    (oldList || []).forEach(function (e) { byKey[Math.round(e.date / 30000)] = e; });
+    (fresh || []).forEach(function (e) { byKey[Math.round(e.date / 30000)] = e; });
+    var out = [];
+    for (var k in byKey) out.push(byKey[k]);
+    out.sort(function (a, b) { return b.date - a.date; });
+    return out.slice(0, 400);
+  }
+
   function refreshBg() {
     var card = document.getElementById('bgCard');
     var v = document.getElementById('bgTitleVal');
@@ -2044,15 +2056,11 @@
         updateCorr(data[0].sgv / MGDL_PER_MMOL);
         updateLowBanner(data[0].sgv / MGDL_PER_MMOL);
         updateTrendBanner(data[0].sgv / MGDL_PER_MMOL, data);
-        renderBgChart(data);
         // журнал: не затираем длинную историю коротким набором монитора —
-        // свежий хвост дописывается к ней (отчёту нужны полные сутки)
-        if (journalBgData && journalBgData.length > data.length) {
-          var cut = data[data.length - 1].date;
-          journalBgData = data.concat(journalBgData.filter(function (e) { return e.date < cut; }));
-        } else {
-          journalBgData = data;
-        }
+        // слияние без потерь: и свежие точки из сети, и уже имеющиеся локально
+        // (сервер иногда отдаёт данные с задержкой — локальные новее не теряем)
+        journalBgData = bgMerge(journalBgData, data);
+        renderBgChart(); // Монитор: тот же график Журнала — рисуем уже по обновлённой истории
         fillBgHeader(data, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
         if (document.getElementById('journalView').classList.contains('active')) {
           renderJournalChart(jLastEntries);
