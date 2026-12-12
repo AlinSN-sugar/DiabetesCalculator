@@ -720,8 +720,8 @@
             <input id="pumpDia" type="text" inputmode="decimal" value="4.5">
           </div>
           <div class="field">
-            <label>Базальная скорость, ед/ч</label>
-            <input id="pumpBasal" type="text" inputmode="decimal" value="0.8">
+            <label>Базальная за сутки, ед/ч (сумма 24 ч)</label>
+            <input id="pumpBasal" type="text" readonly>
           </div>
           <div class="field">
             <label>Целевой сахар в помпе, ммоль/л</label>
@@ -1514,6 +1514,17 @@
     note('pumpNeedle', 'pumpNeedleNote', 3);
   }
 
+  // базальная за сутки = сумма 24 часовых полей (поле pumpBasal только для показа)
+  function updateBasalTotal() {
+    var el = document.getElementById('pumpBasal');
+    if (!el) return;
+    var sum = 0;
+    for (var h = 0; h < 24; h++) {
+      sum += parseNum(getVal('basal' + h)) || 0;
+    }
+    el.value = (Math.round(sum * 100) / 100).toFixed(2).replace('.', ',');
+  }
+
   // подсказка ВБС: итоговая скорость текущего часа с учётом процента
   function updateTbrNote() {
     var n = document.getElementById('pumpTbrNote');
@@ -1559,8 +1570,10 @@
   PUMP_FIELDS.forEach(function (id) {
     document.getElementById(id).addEventListener('input', function () {
       savePumpSettings();
-      // подсказка ВБС зависит от процента и базальной текущего часа
+      // подсказка ВБС зависит от процента и базальной текущего часа;
+      // сумма за сутки считается по часовым полям
       if (id === 'pumpTbr' || id === 'pumpTbrLeft' || id.indexOf('basal') === 0) updateTbrNote();
+      if (id.indexOf('basal') === 0) updateBasalTotal();
       // данные полей помпы пока не используются в расчётах
     });
   });
@@ -3613,6 +3626,7 @@
   updateSetNote();
   updateSensorNote();
   applySetFolds(); // применяем сохранённое сворачивание карточек настроек
+  updateBasalTotal(); // базальная за сутки — сумма часовых полей
   updateTbrNote(); // подсказка ВБС для текущего часа
   renderList();
   renderMeal();
