@@ -2679,6 +2679,7 @@
             if (bg && bg.length) journalBgData = bgClean(bg);
             fillBgHeader(journalBgData, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
             renderJournalChart(all);
+            renderBgChart(); // Монитор: теперь есть записи — дорисуются прогноз и маркеры
             renderDayStats(all);
             renderJList(all);
             // плитка корректировки учитывает свежий активный инсулин
