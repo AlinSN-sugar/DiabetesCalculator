@@ -1,7 +1,7 @@
 // Service Worker: офлайн-режим и кэширование приложения.
 // Стратегия: сеть в приоритете (сайт обновляется сразу), при отсутствии
 // сети — кэш. Запросы к сторонним origin (Nightscout) не перехватываются.
-var CACHE = 'diabetes-calc-v36';
+var CACHE = 'diabetes-calc-v37';
 var ASSETS = [
   './',
   './index.html',
