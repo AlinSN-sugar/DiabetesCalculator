@@ -2093,6 +2093,12 @@
     if (mins > STALE_MINS) n.textContent = '⚠ ' + mins + ' мин назад';
   }
 
+  // чистка потока Nightscout: сенсор иногда выдаёт 0,0 (сбой связи Libre) —
+  // такие точки не сахар, их нельзя ни рисовать, ни считать
+  function bgClean(list) {
+    return (list || []).filter(function (e) { return e && e.sgv > 0; });
+  }
+
   function refreshBg() {
     var card = document.getElementById('bgCard');
     var v = document.getElementById('bgTitleVal');
@@ -2109,6 +2115,7 @@
         return r.json();
       })
       .then(function (data) {
+        data = bgClean(data);
         if (!data || !data.length || data[0].sgv === undefined) {
           fillBgHeader(null, 'bgCard', 'bgTitleVal', 'bgTrend', 'bgNote');
           document.getElementById('bgChart').classList.add('hidden');
@@ -2748,7 +2755,7 @@
           .then(function (r) { return r.json(); })
           .catch(function () { return journalBgData; })
           .then(function (bg) {
-            if (bg && bg.length) journalBgData = bg;
+            if (bg && bg.length) journalBgData = bgClean(bg);
             fillBgHeader(journalBgData, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
             renderJournalChart(all);
             renderDayStats(all);
@@ -2912,7 +2919,7 @@
     fetch(NS_URL + '/api/v1/entries.json?count=320')
       .then(function (r) { return r.json(); })
       .then(function (bg) {
-        if (bg && bg.length) journalBgData = bg;
+        if (bg && bg.length) journalBgData = bgClean(bg);
         fillBgHeader(journalBgData, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
         renderJournalChart(jLastEntries);
         renderDayStats(jLastEntries);
