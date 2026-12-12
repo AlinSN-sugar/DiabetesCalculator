@@ -327,6 +327,14 @@
   /* сворачиваемые карточки настроек */
   #settingsView .card-title.foldable { cursor: pointer; }
   #settingsView .card-title .set-chev { color: #8E8E93; display: inline-block; width: 14px; }
+  /* подчинённый сворачиваемый блок внутри карточки (базальный профиль) */
+  #settingsView .fold-sub {
+    display: flex; align-items: baseline; gap: 4px;
+    cursor: pointer; user-select: none;
+    font-size: 11px; font-weight: 600; color: #000;
+    padding: 8px 4px 2px;
+  }
+  #settingsView .fold-sub .set-chev { color: #8E8E93; }
   /* базальный профиль помпы: 24 часовых поля */
   .basal-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px 6px; padding: 2px 4px 0; }
   .basal-grid .bcell { display: flex; flex-direction: column; }
@@ -512,14 +520,6 @@
 
   <!-- ================= ВКЛАДКА КАЛЬКУЛЯТОР ================= -->
   <div class="view active" id="calcView">
-    <!-- плашка: на сервере новые настройки -->
-    <div class="sync-banner hidden" id="syncBanner">
-      <div class="sync-banner-text" id="syncBannerText"></div>
-      <div class="sync-banner-btns">
-        <button class="sync-yes" onclick="applyServerSettings()">Применить</button>
-        <button class="sync-no" onclick="hideSyncBanner()">Не сейчас</button>
-      </div>
-    </div>
     <!-- плашка: низкий сахар → сколько ХЕ съесть -->
     <div class="low-banner hidden" id="lowBanner"></div>
     <!-- плашка: быстрое снижение → профилактика -->
@@ -755,12 +755,14 @@
           <div class="note" id="pumpNeedleNote"></div>
         </div>
       </div>
-      <div class="note" style="margin-top:8px">Базальный профиль помпы, ед/ч — 24 часовых интервала</div>
+      <div class="fold-sub" onclick="toggleSetCard('basal')"><span class="set-chev" id="setChev-basal">▾</span>Базальный профиль помпы, ед/ч — 24 часовых интервала</div>
+      <div id="setBody-basal">
       <div class="basal-grid" id="basalGrid"></div>
       <div class="basal-note">Интервалы по 1 ч, как в помпе: 00 — это 00:00–01:00. Шаг: 0,01 до 1,0 ед/ч, дальше 0,05.</div>
+      </div>
       <div class="carbs-row" style="margin-top:8px">
         <div class="field">
-          <label>ВБС, % (врем. базальная скорость)</label>
+          <label>ВБС, %</label>
           <input id="pumpTbr" type="text" inputmode="decimal" placeholder="0–250, шаг 10">
           <div class="note" id="pumpTbrNote"></div>
         </div>
@@ -810,17 +812,12 @@
       <div class="card-title foldable" onclick="toggleSetCard('sync')"><span class="set-chev" id="setChev-sync">▾</span>☁ Синхронизация</div>
       <div id="setBody-sync">
       <div class="sync-row">
-        <span class="sync-label">На сервере:</span>
-        <span class="sync-status" id="syncStatus">проверяю…</span>
+        <span class="sync-label">Через журнал GitHub:</span>
+        <span class="sync-status" id="syncStatus">—</span>
       </div>
       <div class="sync-btns">
-        <button class="sync-btn" onclick="pushSettingsToServer()">☁ Сохранить</button>
-        <button class="sync-btn" onclick="checkServerSettings(true)">⟳ Проверить</button>
+        <button class="sync-btn" onclick="settingsSyncPush(true)">☁ Отправить сейчас</button>
         <button class="sync-btn" onclick="undoSettingsChange()">↩ Отменить</button>
-      </div>
-      <div class="field">
-        <label>Ключ сервера (api-secret) — для записи</label>
-        <input id="apiSecret" type="password" placeholder="ввести один раз, хранится в телефоне">
       </div>
       <div class="lock-btn" id="lockBtn">🔒 Настройки заблокированы: нет (удерживайте 2 с)</div>
       </div>
@@ -1228,15 +1225,13 @@
     updateTbrNote();    // подсказка ВБС по новому профилю
     recalc();
   }
-  function settingsSummary() {
-    return 'чувств. ' + (getVal('isf') || '—') +
-           ' · цель ' + (getVal('target') || '—') +
-           ' · углеводов в ХЕ ' + (getVal('perXe') || '—') +
-           ' · инс/ХЕ ' + (getVal('insPerXeMorning') || '—') + '/' +
-           (getVal('insPerXeDay') || '—') + '/' + (getVal('insPerXeEvening') || '—');
-  }
   var lastSavedSettings = null; // текущая версия настроек (для сравнения)
   function saveSettings() {
+    // любая локальная правка настроек уезжает в журнал сами (с задержкой 15 с)
+    if (!applyingExternal) {
+      settingsDirty = true;
+      scheduleSettingsPush();
+    }
     var now = snapshotSettings();
     try {
       // «Отменить последнее»: базой для отмены становится состояние до серии
@@ -1574,11 +1569,12 @@
   PUMP_FIELDS.forEach(function (id) {
     document.getElementById(id).addEventListener('input', function () {
       savePumpSettings();
+      // поля помпы — часть синхронизируемых настроек (базальный профиль, ВБС)
+      saveSettings();
       // подсказка ВБС зависит от процента и базальной текущего часа;
       // сумма за сутки считается по часовым полям
       if (id === 'pumpTbr' || id === 'pumpTbrLeft' || id.indexOf('basal') === 0) updateTbrNote();
       if (id.indexOf('basal') === 0) updateBasalTotal();
-      // данные полей помпы пока не используются в расчётах
     });
   });
   ['pumpSet', 'pumpNeedle'].forEach(function (id) {
@@ -2290,9 +2286,10 @@
   }
 
   // записать journal.json целиком (нужен sha текущей версии файла)
-  function ghSave(entries, sha, fcTrail) {
+  function ghSave(entries, sha, fcTrail, settings) {
     var payload = { entries: entries };
     if (fcTrail) payload.fcTrail = fcTrail;
+    if (settings) payload.settings = settings;
     var body = {
       message: 'журнал: ' + entries.length + ' зап.',
       content: utf8ToB64(JSON.stringify(payload))
@@ -2308,15 +2305,18 @@
   }
 
   // изменить файл с повтором: если файл успел измениться (409), читаем заново и пробуем ещё раз;
-  // change получает (entries, data): массив записей и весь файл { entries, fcTrail, sha };
-  // возвращает список записей (как раньше) или { entries, fcTrail }
+  // change получает (entries, data): массив записей и весь файл { entries, fcTrail, settings, sha };
+  // возвращает список записей (как раньше) или { entries, fcTrail, settings };
+  // настройки, не указанные явно, сохраняются как были в файле
   function ghSaveRetry(change, attempts) {
     attempts = attempts || 3;
     return ghLoad().then(function (data) {
       var res = change(data.entries, data);
       var entries = Array.isArray(res) ? res : res.entries;
       var fcTrail = Array.isArray(res) ? data.fcTrail : res.fcTrail;
-      return ghSave(entries, data.sha, fcTrail).catch(function (e) {
+      var settings = Array.isArray(res) ? data.settings
+                   : (res.settings !== undefined ? res.settings : data.settings);
+      return ghSave(entries, data.sha, fcTrail, settings).catch(function (e) {
         if (String(e && e.message).indexOf('409') !== -1 && attempts > 1) {
           return ghSaveRetry(change, attempts - 1);
         }
@@ -2723,6 +2723,26 @@
         jLastEntries = all;
         // даты смены катетера/иглы — из журнала (общие для всех устройств)
         updateCareDates();
+        // настройки из журнала: если снимок в файле новее локального — применяем
+        var srvSet = data.settings;
+        if (srvSet && srvSet.v) {
+          var locSetAt = +(localStorage.getItem('settingsSyncAt') || 0);
+          if ((srvSet.savedAt || 0) > locSetAt + 2000) {
+            applyingExternal = true;
+            applySnapshot({ v: srvSet.v, savedAt: srvSet.savedAt || Date.now() });
+            applyingExternal = false;
+            try { localStorage.setItem('settingsSyncAt', String(srvSet.savedAt || 0)); } catch (e) {}
+            updateSyncStatus('применены из журнала ' +
+              fmtSyncTime(new Date(srvSet.savedAt || Date.now()).toISOString()));
+          }
+        }
+        // своих правок нет на сервере (или правили офлайн) — выкладываем сами
+        var mySetAt = +(localStorage.getItem('settingsSyncAt') || 0);
+        if (!srvSet || !srvSet.v) {
+          settingsSyncPush(true); // в журнале ещё нет настроек
+        } else if (mySetAt > (srvSet.savedAt || 0) + 2000) {
+          settingsSyncPush(true); // локальные новее — догоняем журнал
+        }
         // сахар для графика и суточного анализа: ~сутки истории
         return fetch(NS_URL + '/api/v1/entries.json?count=320')
           .then(function (r) { return r.json(); })
@@ -3446,7 +3466,17 @@
   }
 
   // ================= СИНХРОНИЗАЦИЯ НАСТРОЕК =================
-  var SYNC_DEVICE = 'DiabetesCalculator';
+  // Настройки едут внутри journal.json (поле settings) тем же путём, что и
+  // записи журнала: GitHub-токен уже есть на всех устройствах. Отдельный
+  // ключ (api-secret) и ручные кнопки не нужны. Правило: чей снимок сохранён
+  // позже, тот и действует; применённое с сервера можно откатить («↩ Отменить»).
+  var settingsDirty = false;    // есть локальные правки, не попавшие в журнал
+  var applyingExternal = false; // применяется снимок извне — не помечать как правку
+
+  function updateSyncStatus(text) {
+    var el = document.getElementById('syncStatus');
+    if (el) el.textContent = text;
+  }
 
   function fmtSyncTime(iso) {
     var d = new Date(iso);
@@ -3456,103 +3486,40 @@
            p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
-  function updateSyncStatus(text) {
-    document.getElementById('syncStatus').textContent = text;
-  }
-
-  function fetchServerSettings() {
-    return fetch(NS_URL + '/api/v1/devicestatus.json?count=50')
-      .then(function (r) { return r.json(); })
-      .then(function (list) {
-        var mine = (list || []).filter(function (d) {
-          return d && d.device === SYNC_DEVICE && d.settings;
-        });
-        mine.sort(function (a, b) {
-          return new Date(b.createdAt) - new Date(a.createdAt);
-        });
-        return mine[0] || null;
-      });
-  }
-
-  // сохранить текущие настройки на сервер (защита: подтверждение)
-  function pushSettingsToServer() {
-    if (typeof settingsLocked !== 'undefined' && settingsLocked) {
-      alert('Настройки заблокированы. Сначала разблокируйте их (удерживайте 🔒 2 секунды).');
-      return;
+  // выложить локальные настройки в журнал
+  function settingsSyncPush(force) {
+    if (!ghToken()) return;
+    if (!force) {
+      // фоновая отправка — не чаще раза в минуту
+      var lastTs = +(localStorage.getItem('settingsSyncTs') || 0);
+      if (Date.now() - lastTs < 60000) { scheduleSettingsPush(); return; }
     }
-    var secret = getVal('apiSecret').trim();
-    if (!secret) {
-      alert('Введите ключ сервера (api-secret) — без него Nightscout не разрешает запись.\nОн хранится только в этом телефоне.');
-      return;
-    }
-    if (!confirm('Сохранить настройки на сервер?\n\n' + settingsSummary())) return;
-    var rec = {
-      device: SYNC_DEVICE,
-      createdAt: new Date().toISOString(),
-      settings: snapshotSettings().v
-    };
-    fetch(NS_URL + '/api/v1/devicestatus.json', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'api-secret': secret },
-      body: JSON.stringify(rec)
-    })
-    .then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    })
-    .then(function () {
-      try { localStorage.setItem('syncAppliedAt', String(new Date(rec.createdAt).getTime())); } catch (e) {}
-      updateSyncStatus('сохранено ' + fmtSyncTime(rec.createdAt));
-    })
-    .catch(function (e) {
-      alert('Не удалось сохранить на сервер: ' + e.message +
-            '.\nПроверьте ключ (api-secret) и связь.');
+    localStorage.setItem('settingsSyncTs', String(Date.now()));
+    settingsDirty = false;
+    var snap = { savedAt: Date.now(), v: snapshotSettings().v };
+    ghSaveRetry(function (entries, data) {
+      var server = data.settings || {};
+      if (server.savedAt && server.savedAt > snap.savedAt + 2000) {
+        // в журнале уже снимок новее — не перебиваем, применится при загрузке
+        return { entries: entries, settings: server };
+      }
+      return { entries: entries, settings: snap };
+    }).then(function () {
+      try { localStorage.setItem('settingsSyncAt', String(snap.savedAt)); } catch (e) {}
+      updateSyncStatus('синхронизировано ' + fmtSyncTime(new Date(snap.savedAt).toISOString()));
+    }).catch(function () {
+      settingsDirty = true; // не ушло — повторим при следующей загрузке журнала
+      updateSyncStatus('не синхронизировано, повторим позже');
     });
   }
 
-  var pendingServerSettings = null;
-
-  // проверить сервер; при новее локальных — предложить применить
-  function checkServerSettings(interactive) {
-    updateSyncStatus('проверяю…');
-    fetchServerSettings()
-      .then(function (rec) {
-        if (!rec) {
-          updateSyncStatus('на сервере ещё нет настроек');
-          if (interactive) alert('На сервере пока нет сохранённых настроек.');
-          return;
-        }
-        var appliedAt = Number(localStorage.getItem('syncAppliedAt') || 0);
-        var serverAt = new Date(rec.createdAt).getTime();
-        updateSyncStatus('от ' + fmtSyncTime(rec.createdAt));
-        if (serverAt > appliedAt) {
-          pendingServerSettings = rec;
-          document.getElementById('syncBannerText').textContent =
-            '☁ На сервере настройки от ' + fmtSyncTime(rec.createdAt) +
-            ' (' + (rec.settings.isf || '?') + ' чувств.) — применить на этом телефоне?';
-          document.getElementById('syncBanner').classList.remove('hidden');
-        } else if (interactive) {
-          alert('На сервере настройки от ' + fmtSyncTime(rec.createdAt) +
-                ' — уже применены на этом телефоне.');
-        }
-      })
-      .catch(function () {
-        updateSyncStatus('сервер недоступен');
-        if (interactive) alert('Не удалось связаться с сервером. Попробуйте позже.');
-      });
-  }
-
-  function applyServerSettings() {
-    if (!pendingServerSettings || !pendingServerSettings.settings) return;
-    applySnapshot({ v: pendingServerSettings.settings, savedAt: Date.now() });
-    try { localStorage.setItem('syncAppliedAt', String(new Date(pendingServerSettings.createdAt).getTime())); } catch (e) {}
-    pendingServerSettings = null;
-    hideSyncBanner();
-    updateSyncStatus('применены с сервера');
-  }
-
-  function hideSyncBanner() {
-    document.getElementById('syncBanner').classList.add('hidden');
+  var settingsPushTimer = null;
+  function scheduleSettingsPush() {
+    if (settingsPushTimer) return;
+    settingsPushTimer = setTimeout(function () {
+      settingsPushTimer = null;
+      if (settingsDirty) settingsSyncPush(true);
+    }, 15000); // выкладываем через 15 с после последней правки
   }
 
   // «Отменить последнее изменение» настроек
@@ -3669,28 +3636,14 @@
   renderMeal();
   recalc();
   refreshBg();
-  loadJournal(); // записи нужны и на Мониторе: активный инсулин для корректировки
   applyJStatsFold(); // «Анализ за сутки» — свёрнута по умолчанию
   applyJListFold(); // «Записи» — свёрнута по умолчанию
-  // ---- синхронизация и защита ----
-  // true — карточка «☁ Синхронизация» видна: настройки (коэффициенты, помпа,
-  // включая базальный профиль и ВБС) можно сохранять на сервер и применять
-  // на других устройствах. применяется только по подтверждению (баннер).
-  var SYNC_ENABLED = true;
-  if (!SYNC_ENABLED) {
-    document.getElementById('syncCard').classList.add('hidden');
-  } else {
-  // api-secret хранится только в этом телефоне
-  try { setVal('apiSecret', localStorage.getItem('apiSecret') || ''); } catch (e) {}
-  document.getElementById('apiSecret').addEventListener('input', function () {
-    try { localStorage.setItem('apiSecret', getVal('apiSecret')); } catch (e) {}
-  });
+  // ---- защита: блокировка настроек ----
+  // Синхронизация настроек идёт сама через журнал GitHub (см. СИНХРОНИЗАЦИЯ
+  // НАСТРОЕК) — отдельного ключа и переключателя больше не нужно.
   settingsLocked = localStorage.getItem('settingsLocked') === '1';
   document.getElementById('settingsView').classList.toggle('locked', settingsLocked);
   updateLockBtn();
-  // проверить сервер: нет ли настроек новее применённых
-  checkServerSettings(false);
-  }
   lastSavedSettings = snapshotSettings(); // точка отсчёта истории изменений
   // ---- журнал: дата/время «сейчас», хранилище GitHub ----
   (function () {
@@ -3726,6 +3679,7 @@
     });
     renderJAttach();
   })();
+  loadJournal(); // записи, даты смены и настройки — из журнала (токен уже восстановлен)
   // Обновляем сахар каждые 2 минуты
   setInterval(refreshBg, 2 * 60 * 1000);
   // При смене временного интервала «Инсулина на 1 ХЕ» пересчитываем сами
