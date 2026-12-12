@@ -2306,11 +2306,12 @@
   }
 
   // изменить файл с повтором: если файл успел измениться (409), читаем заново и пробуем ещё раз;
-  // change возвращает список записей (как раньше) или { entries, fcTrail }
+  // change получает (entries, data): массив записей и весь файл { entries, fcTrail, sha };
+  // возвращает список записей (как раньше) или { entries, fcTrail }
   function ghSaveRetry(change, attempts) {
     attempts = attempts || 3;
     return ghLoad().then(function (data) {
-      var res = change(data);
+      var res = change(data.entries, data);
       var entries = Array.isArray(res) ? res : res.entries;
       var fcTrail = Array.isArray(res) ? data.fcTrail : res.fcTrail;
       return ghSave(entries, data.sha, fcTrail).catch(function (e) {
@@ -3216,10 +3217,10 @@
     var last = +(localStorage.getItem('jFcSyncTs') || 0);
     if (!force && nowT - last < 30 * 60000) return;
     localStorage.setItem('jFcSyncTs', String(nowT));
-    ghSaveRetry(function (data) {
+    ghSaveRetry(function (entries, data) {
       var merged = jFcMerge(data.fcTrail || [], jFcLoadTrail());
       localStorage.setItem('jFcTrail', JSON.stringify(merged));
-      return { entries: data.entries, fcTrail: merged };
+      return { entries: entries, fcTrail: merged };
     }).catch(function () {
       localStorage.setItem('jFcSyncTs', String(last)); // не получилось — попробуем позже
     });
