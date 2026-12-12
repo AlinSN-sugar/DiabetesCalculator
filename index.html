@@ -2007,13 +2007,19 @@
     }
     // горизонтальная разметка шкалы
     bgGridlines(svg, W, yLo, yHi, Y, padL, padR, tgt !== null ? [4, 10, tgt] : [4, 10]);
-    // шкала времени: начало, «сейчас», конец (при прогнозе — будущее время)
+    // шкала времени: начало, «сейчас», конец (при прогнозе — будущее время).
+    // занятые места запоминаем — время пика не должно печататься поверх них
+    var axisTaken = [];
+    function axisFree(x) {
+      return axisTaken.every(function (tx) { return Math.abs(tx - x) >= 34; });
+    }
     if (fc) {
       [[t0, 'start'], [Date.now(), 'middle'], [t1, 'end']].forEach(function (p, i) {
         var lbl = bgChartEl('text',
           { x: X(p[0]), y: H - 2, 'class': 'bg-axis', 'text-anchor': p[1] });
         lbl.textContent = i === 1 ? 'сейчас' : fmtClock(new Date(p[0]));
         svg.appendChild(lbl);
+        axisTaken.push(X(p[0]));
       });
     } else {
       [0, 0.5, 1].forEach(function (f, i) {
@@ -2022,6 +2028,7 @@
             'text-anchor': i === 0 ? 'start' : (i === 2 ? 'end' : 'middle') });
         lbl.textContent = i === 2 ? 'сейчас' : fmtClock(new Date(t0 + f * span));
         svg.appendChild(lbl);
+        axisTaken.push(X(t0 + f * span));
       });
     }
     var str = pts.map(function (e) {
@@ -2055,8 +2062,11 @@
         svg.appendChild(vt);
         var tt = bgChartEl('text',
           { x: px, y: H - 2, 'class': 'bg-axis', 'text-anchor': 'middle' });
-        tt.textContent = fmtClock(new Date(pk.t));
-        svg.appendChild(tt);
+        if (axisFree(px)) { // близко к «сейчас»/краю — подпись не влезает, пропускаем
+          tt.textContent = fmtClock(new Date(pk.t));
+          svg.appendChild(tt);
+          axisTaken.push(px);
+        }
       }
     }
     svg.classList.remove('hidden');
@@ -3357,13 +3367,20 @@
     }
     // горизонтальная разметка шкалы
     bgGridlines(svg, W, yLo, yHi, Y, padL, padR, tgt !== null ? [4, 10, tgt] : [4, 10]);
-    // шкала времени — как в Дневнике: начало, «сейчас», конец
+    // шкала времени — как в Дневнике: начало, «сейчас», конец.
+    // занятые места запоминаем: время пиков прогноза рисуется в тот же ряд,
+    // и близкие подписи больше не печатаются друг на друге
+    var axisTaken = [];
+    function axisFree(x) {
+      return axisTaken.every(function (tx) { return Math.abs(tx - x) >= 34; });
+    }
     if (forecasts.length) {
       [[t0, 'start'], [now, 'middle'], [t1, 'end']].forEach(function (p, i) {
         var lbl = bgChartEl('text',
           { x: X(p[0]), y: H - 2, 'class': 'bg-axis', 'text-anchor': p[1] });
         lbl.textContent = i === 1 ? 'сейчас' : fmtClock(new Date(p[0]));
         svg.appendChild(lbl);
+        axisTaken.push(X(p[0]));
       });
     } else {
       [0, 0.5, 1].forEach(function (f, i) {
@@ -3372,6 +3389,7 @@
             'text-anchor': i === 0 ? 'start' : (i === 2 ? 'end' : 'middle') });
         lbl.textContent = i === 2 ? 'сейчас' : fmtClock(new Date(t0 + f * span));
         svg.appendChild(lbl);
+        axisTaken.push(X(t0 + f * span));
       });
     }
     // факт — цвет по текущему сахару, как в Дневнике
@@ -3444,8 +3462,11 @@
           svg.appendChild(vt);
           var tt = bgChartEl('text',
             { x: px, y: H - 2, 'class': 'bg-axis', 'text-anchor': 'middle' });
-          tt.textContent = fmtClock(new Date(ex.p.t));
-          svg.appendChild(tt);
+          if (axisFree(px)) { // близко к «сейчас»/краю — подпись не влезает, пропускаем
+            tt.textContent = fmtClock(new Date(ex.p.t));
+            svg.appendChild(tt);
+            axisTaken.push(px);
+          }
         });
       }
     });
