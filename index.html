@@ -813,13 +813,9 @@
     <div class="card white" id="syncCard">
       <div class="card-title foldable" onclick="toggleSetCard('sync')"><span class="set-chev" id="setChev-sync">▾</span>☁ Синхронизация</div>
       <div id="setBody-sync">
-      <div class="sync-row">
-        <span class="sync-label">Через журнал GitHub:</span>
-        <span class="sync-status" id="syncStatus">—</span>
-      </div>
       <div class="sync-btns">
-        <button class="sync-btn" onclick="settingsSyncPush(true)">☁ Отправить сейчас</button>
-        <button class="sync-btn" onclick="undoSettingsChange()">↩ Отменить</button>
+        <button class="sync-btn" onclick="settingsSyncPush(true, true)">☁ Отправить</button>
+        <button class="sync-btn" onclick="settingsReceive()">⬇ Получить</button>
       </div>
       <div class="lock-btn" id="lockBtn">🔒 Настройки заблокированы: нет (удерживайте 2 с)</div>
       </div>
@@ -3468,7 +3464,9 @@
   }
 
   // выложить локальные настройки в журнал
-  function settingsSyncPush(force) {
+  // force — отправить не откладывая; overwrite — «Отправить сейчас»:
+  // в журнале будут именно текущие значения этого устройства, без проверки свежести
+  function settingsSyncPush(force, overwrite) {
     if (!ghToken()) return;
     if (!force) {
       // фоновая отправка — не чаще раза в минуту
@@ -3479,14 +3477,16 @@
     settingsDirty = false;
     var snap = { savedAt: Date.now(), v: snapshotSettings().v };
     // база = снимок, на котором основаны наши значения (последний свой пуш
-    // или применённый из журнала). Если с тех пор журнал уже обновил кто-то
-    // другой — наш пуш собран по устаревшим данным и затирал чужие правки
-    // (так «пропадал» базальный профиль с телефона).
+    // или применённый из журнала). Для автоматической отправки: если с тех пор
+    // журнал уже обновил кто-то другой — наш пуш собран по устаревшим данным
+    // и затирал чужие правки (так «пропадал» базальный профиль с телефона).
+    // «Отправить сейчас» (overwrite) работает иначе: кто последний отправил —
+    // те данные и правильные, никакой проверки свежести.
     var baseAt = +(localStorage.getItem('settingsSyncAt') || 0);
     var aborted = false;
     ghSaveRetry(function (entries, data) {
       var server = data.settings || {};
-      if (server.savedAt && server.v && server.savedAt > baseAt + 2000) {
+      if (!overwrite && server.savedAt && server.v && server.savedAt > baseAt + 2000) {
         // в журнале чужой более свежий снимок — не перебиваем, применяем его
         aborted = true;
         try { localStorage.setItem('settingsSyncAt', String(server.savedAt)); } catch (e) {}
@@ -3511,6 +3511,30 @@
     });
   }
 
+  // «Получить»: забрать настройки из журнала и применить прямо сейчас,
+  // независимо от того, что свежее. Текущие значения перед этим
+  // сохраняются в «историю» (applySnapshot делает это сам)
+  function settingsReceive() {
+    if (!ghToken()) {
+      alert('Нет токена GitHub (карточка «GitHub-хранилище») — получить настройки нельзя.');
+      return;
+    }
+    ghLoad().then(function (data) {
+      var srv = data.settings;
+      if (!srv || !srv.v) {
+        alert('В журнале ещё нет настроек.');
+        return;
+      }
+      applyingExternal = true;
+      applySnapshot({ v: srv.v, savedAt: srv.savedAt || Date.now() });
+      applyingExternal = false;
+      try { localStorage.setItem('settingsSyncAt', String(srv.savedAt || 0)); } catch (e) {}
+    }).catch(function (e) {
+      alert('Не удалось получить настройки: ' +
+        (e && e.message ? e.message : 'ошибка сети'));
+    });
+  }
+
   var settingsPushTimer = null;
   function scheduleSettingsPush() {
     if (settingsPushTimer) return;
@@ -3518,25 +3542,6 @@
       settingsPushTimer = null;
       if (settingsDirty) settingsSyncPush(true);
     }, 15000); // выкладываем через 15 с после последней правки
-  }
-
-  // «Отменить последнее изменение» настроек
-  function undoSettingsChange() {
-    var prev = null;
-    try { prev = JSON.parse(localStorage.getItem('settingsPrev')); } catch (e) {}
-    if (!prev || !prev.v) {
-      alert('Нечего отменять — последнее изменение уже принято.');
-      return;
-    }
-    if (!confirm('Вернуть настройки к состоянию на ' + fmtSyncTime(new Date(prev.savedAt).toISOString()) +
-                 '?\n\nБудет: ' + settingsSummaryOf(prev.v))) return;
-    applySnapshot(prev);
-  }
-
-  function settingsSummaryOf(v) {
-    return 'чувств. ' + (v.isf || '—') + ' · цель ' + (v.target || '—') +
-           ' · ХЕ ' + (v.perXe || '—') + ' · инс/ХЕ ' +
-           (v.insPerXeMorning || '—') + '/' + (v.insPerXeDay || '—') + '/' + (v.insPerXeEvening || '—');
   }
 
   // ================= ЗАЩИТА: БЛОКИРОВКА НАСТРОЕК =================
@@ -3677,13 +3682,6 @@
     });
     renderJAttach();
   })();
-  // статус синхронизации сразу при открытии: когда в последний раз
-  // видели снимок настроек в журнале (потом его уточнят «синхронизировано…» /
-  // «применены из журнала…», когда сработает реальная синхронизация)
-  try {
-    var seenAt = +(localStorage.getItem('settingsSyncAt') || 0);
-    if (seenAt) updateSyncStatus('снимок от ' + fmtSyncTime(new Date(seenAt).toISOString()));
-  } catch (e) {}
   loadJournal(); // записи, даты смены и настройки — из журнала (токен уже восстановлен)
   // Обновляем сахар каждые 2 минуты
   setInterval(refreshBg, 2 * 60 * 1000);
