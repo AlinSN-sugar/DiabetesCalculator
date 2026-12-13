@@ -2214,10 +2214,13 @@
         return r.json();
       })
       .then(function (data) {
-        if (!data.sha) return { entries: [], fcTrail: [], sha: null };
+        if (!data.sha) return { entries: [], fcTrail: [], settings: null, sha: null };
         var json = {};
         try { json = JSON.parse(b64ToUtf8(data.content)); } catch (e) {}
-        return { entries: json.entries || [], fcTrail: json.fcTrail || [], sha: data.sha };
+        // settings обязателен: без него проверка «чужой снимок новее» не работала
+        // и любое сохранение записей выкидывало настройки из файла
+        return { entries: json.entries || [], fcTrail: json.fcTrail || [],
+                 settings: json.settings || null, sha: data.sha };
       });
   }
 
@@ -2659,11 +2662,15 @@
         jLastEntries = all;
         // даты смены катетера/иглы — из журнала (общие для всех устройств)
         updateCareDates();
-        // настройки из журнала: если снимок в файле новее локального — применяем
+        // настройки из журнала: если снимок в файле новее локального — применяем.
+        // Но если на этом устройстве есть неотправленные правки, не затираем их:
+        // они сами уйдут в журнал (push проверит конфликт по savedAt)
         var srvSet = data.settings;
         if (srvSet && srvSet.v) {
           var locSetAt = +(localStorage.getItem('settingsSyncAt') || 0);
-          if ((srvSet.savedAt || 0) > locSetAt + 2000) {
+          if ((srvSet.savedAt || 0) > locSetAt + 2000 && settingsDirty) {
+            scheduleSettingsPush();
+          } else if ((srvSet.savedAt || 0) > locSetAt + 2000) {
             applyingExternal = true;
             applySnapshot({ v: srvSet.v, savedAt: srvSet.savedAt || Date.now() });
             applyingExternal = false;
@@ -3471,18 +3478,35 @@
     localStorage.setItem('settingsSyncTs', String(Date.now()));
     settingsDirty = false;
     var snap = { savedAt: Date.now(), v: snapshotSettings().v };
+    // база = снимок, на котором основаны наши значения (последний свой пуш
+    // или применённый из журнала). Если с тех пор журнал уже обновил кто-то
+    // другой — наш пуш собран по устаревшим данным и затирал чужие правки
+    // (так «пропадал» базальный профиль с телефона).
+    var baseAt = +(localStorage.getItem('settingsSyncAt') || 0);
+    var aborted = false;
     ghSaveRetry(function (entries, data) {
       var server = data.settings || {};
-      if (server.savedAt && server.savedAt > snap.savedAt + 2000) {
-        // в журнале уже снимок новее — не перебиваем, применится при загрузке
+      if (server.savedAt && server.v && server.savedAt > baseAt + 2000) {
+        // в журнале чужой более свежий снимок — не перебиваем, применяем его
+        aborted = true;
+        try { localStorage.setItem('settingsSyncAt', String(server.savedAt)); } catch (e) {}
+        applyingExternal = true;
+        applySnapshot({ v: server.v, savedAt: server.savedAt });
+        applyingExternal = false;
         return { entries: entries, settings: server };
       }
       return { entries: entries, settings: snap };
     }).then(function () {
+      if (aborted) {
+        // наш пуш не выполнялся — свою метку времени не ставим
+        updateSyncStatus('в журнале более свежие настройки, применили их');
+        return;
+      }
       try { localStorage.setItem('settingsSyncAt', String(snap.savedAt)); } catch (e) {}
       updateSyncStatus('синхронизировано ' + fmtSyncTime(new Date(snap.savedAt).toISOString()));
     }).catch(function () {
       settingsDirty = true; // не ушло — повторим при следующей загрузке журнала
+      scheduleSettingsPush(); // и сами, без ожидания загрузки
       updateSyncStatus('не синхронизировано, повторим позже');
     });
   }
