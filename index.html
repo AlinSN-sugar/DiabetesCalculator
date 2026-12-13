@@ -2997,6 +2997,15 @@
         '</td><td>' + (rec ? fmt(rec) + ' ед' : '—') + ' → ' +
         (e.ins > 0 ? "<span class='miss'>" + fmt(e.ins) + ' ед</span>' : '—') + '</td></tr>';
     }).join('');
+    // замыкающая строка — текущий сахар на момент формирования отчёта:
+    // без неё после последней записи сутки «не складываются»
+    var lastPt = pts.length ? pts[pts.length - 1] : null;
+    if (lastPt) {
+      var curAge = Math.round((now - lastPt.t) / 60000);
+      rows += '<tr><td><b>' + jSugarClock(lastPt.t) + '</b></td><td><b>' + fmt(lastPt.v) + '</b></td>' +
+        '<td>текущий сахар' + (curAge > 20 ? ' (датчик молчит ' + curAge + ' мин)' : ' на момент формирования отчёта') + '</td>' +
+        '<td>— → —</td></tr>';
+    }
     // график: факт + ожидание + пики + маркеры доз
     var chart = '';
     if (pts.length >= 2) {
