@@ -3492,8 +3492,23 @@
     // те данные и правильные, никакой проверки свежести.
     var baseAt = +(localStorage.getItem('settingsSyncAt') || 0);
     var aborted = false;
+    var skipped = false;
+    // Заготовка профиля — 0,8 во всех 24 часах (значение по умолчанию полей
+    // сетки). Устройство с пустым хранилищем показывает именно её, и такой
+    // автопуш уже стирал настоящий профиль. Автоматическая отправка эти
+    // «настройки» не перезаписывает (записи сохраняются); «Отправить сейчас» —
+    // сознательное действие, работает как раньше.
+    var placeholderBasal = true;
+    for (var bh = 0; bh < 24; bh++) {
+      var bv = String(getVal('basal' + bh) || '').trim().replace(',', '.');
+      if (bv !== '' && bv !== '0.8') { placeholderBasal = false; break; }
+    }
     ghSaveRetry(function (entries, data) {
       var server = data.settings || {};
+      if (!overwrite && placeholderBasal) {
+        skipped = true;
+        return { entries: entries };
+      }
       if (!overwrite && server.savedAt && server.v && server.savedAt > baseAt + 2000) {
         // в журнале чужой более свежий снимок — не перебиваем, применяем его
         aborted = true;
@@ -3505,6 +3520,10 @@
       }
       return { entries: entries, settings: snap };
     }).then(function () {
+      if (skipped) {
+        updateSyncStatus('записи сохранены; настройки не отправлены — профиль-заготовка (0,8×24)');
+        return;
+      }
       if (aborted) {
         // наш пуш не выполнялся — свою метку времени не ставим
         updateSyncStatus('в журнале более свежие настройки, применили их');
