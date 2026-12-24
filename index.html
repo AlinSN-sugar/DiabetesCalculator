@@ -3253,38 +3253,53 @@
       acting.push({ te: te, carb: carbAmp, ins: insAmp });
       if (teOldest === null || te < teOldest) teOldest = te;
     });
-    var forecasts = [];
-    if (acting.length) {
-      // прогноз вперёд: от текущего сахара — остаточное действие свежих записей
-      var fresh = acting.filter(function (a) { return now - a.te < J_FC_HOURS * 60 * 60000; });
-      if (fresh.length) {
-        // инерция: продолжаем текущий наклон сахара с затуханием (~20 мин),
-        // иначе при быстром подъёме/спаде пунктир сразу врёт «плоско».
-        // Падения дополнительно тают (~1,5 ч): протяжённый спад обычно
-        // обрывается (еда, печень), и старый прогноз «улетал в пол»,
-        // обещая 1 ммоль там, где реальный минимум был 5+
-        var momentumRaw = bgTrendPerMin(pts) * 20;
-        var momentum = Math.max(Math.min(momentumRaw, 6), -6);
-        var fc = [{ t: now, mmol: mmolLast }];
-        var tEnd = now + J_FC_HOURS * 3600 * 1000;
-        for (var t = now + 600000; t <= tEnd; t += 600000) {
-          var mins = (t - now) / 60000;
-          var mm = momentum > 0 ? momentum : momentum * Math.exp(-mins / 90);
-          var bg = mmolLast +
-            mm * (1 - Math.exp(-mins / 60000 / 20));
-          fresh.forEach(function (a) {
-            var dt = (t - a.te) / 60000;
-            var dtn = (now - a.te) / 60000;
-            bg += a.carb * (absorbed(dt) - absorbed(dtn))
-                 - a.ins * (insulinAction(dt) - insulinAction(dtn)) / gDia;
-          });
-          // ниже 3,3 прогноз не обещает: там всё равно одна инструкция — есть,
-          // а «обещанные 1 ммоль» только пугали и портили след прогноза
-          fc.push({ t: t, mmol: Math.min(Math.max(bg, 3.3), 35) });
-        }
-        forecasts.push(fc);
-        jFcCommit(fc, now); // прошедшая часть прежнего прогноза уходит в след
+    // ---- расчёт активного базала помпы (из настроек профиля) ----
+    var basalDecay = 0; // сколько ммоль сахар уже снижен из-за текущей базальной дозы
+    try {
+      var totalBasalUnits = 0;
+      var hFrom = new Date(now).getHours();
+      var secLeft = (60 - new Date(now).getSeconds());
+      totalBasalUnits += (parseNum(getVal('basal' + hFrom)) || 0.4) * (secLeft / 3600);
+      for (var bh = 1; bh <= J_FC_HOURS; bh++) {
+        totalBasalUnits += (parseNum(getVal('basal' + ((hFrom + bh) % 24))) || 0.4) / 60;
       }
+      basalDecay = totalBasalUnits * isf; // полный эффект снижения от базала за горизонт прогноза
+    } catch (e) { }
+
+    var forecasts = [];
+    // сбор residual-эффектов для всех активных записей (только болюсы и еда из журнала)
+    var allActive = acting.slice();
+    // (базал учтён через сдвиг mmolLast — отдельная запись не добавляется,
+    //  т.к. при вычитании currEffect → futEffect он давал бы ноль)
+
+    if (allActive.length || basalDecay > 0) {
+      // инерция: продолжаем текущий наклон сахара с затуханием (~20 мин),
+      // иначе при быстром подъёме/спаде пунктир сразу врёт «плоско».
+      // Падения дополнительно тают (~1,5 ч): протяжённый спад обычно
+      // обрывается (еда, печень), и старый прогноз «улетал в пол»,
+      // обещая 1 ммоль там, где реальный минимум был 5+
+      var momentumRaw = bgTrendPerMin(pts) * 20;
+      var momentum = Math.max(Math.min(momentumRaw, 6), -6);
+      var fc = [{ t: now, mmol: mmolLast }];
+      var tEnd = now + J_FC_HOURS * 3600 * 1000;
+      for (var t = now + 600000; t <= tEnd; t += 600000) {
+        var mins = (t - now) / 60000;
+        var mm = momentum > 0 ? momentum : momentum * Math.exp(-mins / 90);
+        // базовый уровень = текущий сахар + инерция
+        var bg = mmolLast + mm * (1 - Math.exp(-mins / 60000 / 20));
+        // остаточный эффект еды и инсулина в будущий момент
+        allActive.forEach(function (a) {
+          var dt = (mins + (now - a.te) / 60000);
+          if (a.carb > 0) bg += a.carb * (1 - Math.min(1, absorbed(dt)));
+          if (a.ins > 0)  bg -= a.ins * insulinAction(dt) / gDia;
+        });
+        // базальный инсулин помпы — постоянное снижение
+        if (basalDecay > 0) bg -= basalDecay * mins / (J_FC_HOURS * 60);
+        // ниже 3,3 прогноз не обещает
+        fc.push({ t: t, mmol: Math.min(Math.max(bg, 3.3), 35) });
+      }
+      forecasts.push(fc);
+      jFcCommit(fc, now); // прошедшая часть прежнего прогноза уходит в след
     }
     // след: замороженная прошедшая часть прогнозной линии
     var fcTrail = jFcLoadTrail();
