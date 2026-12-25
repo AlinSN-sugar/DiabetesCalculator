@@ -3280,6 +3280,17 @@
       // обещая 1 ммоль там, где реальный минимум был 5+
       var momentumRaw = bgTrendPerMin(pts) * 20;
       var momentum = Math.max(Math.min(momentumRaw, 6), -6);
+      // Считаем базал за горизонт прогноза
+      var totalBasalUnits = 0;
+      var hFromH = new Date(now).getHours();
+      var secLeft = (60 - new Date(now).getSeconds());
+      totalBasalUnits += (parseNum(getVal('basal' + hFromH)) || 0.4) * (secLeft / 3600);
+      for (var bh = 1; bh <= J_FC_HOURS; bh++) {
+        totalBasalUnits += (parseNum(getVal('basal' + ((hFromH + bh) % 24))) || 0.4) / 60;
+      }
+      // Прогноз: берём текущий сахар, добавляем ИЗМЕНЕНИЯ эффектов
+      // carbs: absorbed(t+dt) растёт → glucose поднимается → delta = carb*A*(absorbed(t+d)-absorbed(t))
+      // ins:  insulinAction(t+dt)/gDia растёт → glucose падает → delta = -ins*I*(act(t+d)-act(t))/gDia
       var fc = [{ t: now, mmol: mmolLast }];
       var tEnd = now + J_FC_HOURS * 3600 * 1000;
       for (var t = now + 600000; t <= tEnd; t += 600000) {
@@ -3287,14 +3298,27 @@
         var mm = momentum > 0 ? momentum : momentum * Math.exp(-mins / 90);
         // базовый уровень = текущий сахар + инерция
         var bg = mmolLast + mm * (1 - Math.exp(-mins / 60000 / 20));
-        // остаточный эффект еды и инсулина в будущий момент
+        // Дельта эффектов от всех записей
+        var carDelta = 0, insDelta = 0;
         allActive.forEach(function (a) {
-          var dt = (mins + (now - a.te) / 60000);
-          if (a.carb > 0) bg += a.carb * (1 - Math.min(1, absorbed(dt)));
-          if (a.ins > 0)  bg -= a.ins * insulinAction(dt) / gDia;
+          var dt = (mins + (now - a.te) / 60000); // t+mins — время от действия записи
+          var dtn = (now - a.te) / 60000;           // текущее время от действия записи
+          if (a.carb > 0) {
+            // Сколько ЕЩЁ усвоится углеводов за [now, now+mins]
+            var absNow = Math.min(1, absorbed(dtn));
+            var absFut = Math.min(1, absorbed(dt));
+            carDelta += a.carb * (absFut - absNow);
+          }
+          if (a.ins > 0) {
+            // НасКОЛЬКО увеличится действие инсулина за [now, now+mins]
+            var actNow = insulinAction(dtn) / gDia;
+            var actFut = insulinAction(dt) / gDia;
+            insDelta -= a.ins * (actFut - actNow);
+          }
         });
-        // базальный инсулин помпы — постоянное снижение
-        if (basalDecay > 0) bg -= basalDecay * mins / (J_FC_HOURS * 60);
+        // Базальное снижение за прошедшие минуты
+        var basalDrop = totalBasalUnits * isf * mins / (J_FC_HOURS * 60);
+        bg += carDelta + insDelta - basalDrop;
         // ниже 3,3 прогноз не обещает
         fc.push({ t: t, mmol: Math.min(Math.max(bg, 3.3), 35) });
       }
