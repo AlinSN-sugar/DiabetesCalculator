@@ -571,6 +571,36 @@
     <div class="gi-hint hidden" id="corrHint" style="margin-top:6px"></div>
 
     <div class="formula" id="formula">Введите углеводы, чтобы увидеть расчёт</div>
+    <button id="modelBtn" onclick="runScenario()"
+      style="width:100%;padding:8px;margin:6px 0 0;border:1px solid #ddd;border-radius:8px;background:#f2f2f7;cursor:pointer;font-size:13px;color:#333;">🧪 Моделирование</button>
+    <div id="simControls"
+      style="display:none;flex-direction:column;gap:5px;margin:6px 0 0;padding:8px;border:1px solid #e5e5ea;border-radius:8px;background:#fafafa;font-size:12px;color:#333;">
+      <div style="display:flex;gap:6px;">
+        <label style="flex:1;display:flex;flex-direction:column;gap:2px;">ХЕ
+          <input id="simXe" type="text" inputmode="decimal"
+            style="padding:4px 6px;border:1px solid #ddd;border-radius:6px;font-size:13px;">
+        </label>
+        <label style="flex:1;display:flex;flex-direction:column;gap:2px;">Инсулин, ед
+          <input id="simIns" type="text" inputmode="decimal"
+            style="padding:4px 6px;border:1px solid #ddd;border-radius:6px;font-size:13px;">
+        </label>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <label style="flex:2;display:flex;flex-direction:column;gap:2px;">Режим введения
+          <select id="simMode"
+            style="padding:4px 6px;border:1px solid #ddd;border-radius:6px;font-size:13px;background:#fff;">
+            <option value="normal">обычный</option>
+            <option value="square">растянутый</option>
+            <option value="multiwave">комбинир.</option>
+          </select>
+        </label>
+        <label id="simExtBox" style="flex:1;display:flex;flex-direction:column;gap:2px;">Волна, ч
+          <input id="simExt" type="text" inputmode="decimal" value="2"
+            style="padding:4px 6px;border:1px solid #ddd;border-radius:6px;font-size:13px;">
+        </label>
+      </div>
+      <div style="color:#8e8e93;">Меняй значения — прогноз перестроится. «Растянутый» распределяет всю дозу волной, «комбинир.» — половину сейчас, половину волной.</div>
+    </div>
   </div>
 
   <!-- ================= ВКЛАДКА ЖУРНАЛ ================= -->
@@ -1307,10 +1337,13 @@
     }
   }
 
-  // Кривая действия инсулина: доля отработавшего к минуту t (пик ~100 мин,
-  // к концу DIA — 1). Используется в прогнозе и в расчёте активного инсулина.
+  // Кривая действия инсулина: доля отработавшего к минуту t (форма — гамма-кривая,
+  // пик скорости действия берётся из настроек помпы pumpPeak; кривая нормируется
+  // вызовом: insulinAction(t)/insulinAction(DIA) — к концу DIA отработано 100%).
+  // Используется в прогнозе и в расчёте активного инсулина.
   function insulinAction(t) {
-    var u = t / 50;
+    var peakMin = parseNum(getVal('pumpPeak')) || 100;
+    var u = 2 * t / peakMin; // масштаб по пику; при peak=100 мин → u = t/50, как раньше
     return 1 - (1 + u + u * u / 2) * Math.exp(-u);
   }
 
@@ -1360,6 +1393,7 @@
     }
     var iob = iobUnits();
     var corr = (bgMmol - target) / isf - iob;
+    lastCorr = corr > 0 ? corr : 0;
     el.textContent = corr > 0 ? fmt(corr) : '0';
     markTile('corr');
     if (hint) {
@@ -1373,6 +1407,77 @@
       }
     }
   }
+
+  // ===== МОДЕЛИРОВАНИЕ СЦЕНАРИЯ =====
+  // Прогноз «что будет, если съесть и подколоть сейчас» — считается тем же кодом
+  // прогноза журнала. Сценарная запись живёт только в памяти: в журнал, след
+  // прогноза (jFcTrail) и синхронизацию не попадает.
+  var lastCalc = null; // { xe, mealIns, grams, gi } — последний расчёт калькулятора
+  var lastCorr = 0;    // последняя рассчитанная коррекция
+  var scVirtual = [];  // сценарные записи; пусто — моделирование выключено
+  var simOn = false;   // панель моделирования открыта
+
+  function runScenario() {
+    if (simOn) {                         // повторный клик — выключить
+      simOn = false;
+      scVirtual = [];
+      renderBgChart();
+      updateSimBtn();
+      return;
+    }
+    var xe  = lastCalc && lastCalc.xe > 0 ? lastCalc.xe : 0;
+    var ins = (lastCalc && lastCalc.mealIns > 0 ? lastCalc.mealIns : 0) + (lastCorr > 0 ? lastCorr : 0);
+    if (!(xe > 0) && !(ins > 0)) { alert('Заполните углеводы или коррекцию'); return; }
+    // предзаполняем поля расчётными значениями — дальше их можно править руками
+    setVal('simXe', xe > 0 ? fmt(xe) : '');
+    setVal('simIns', ins > 0 ? fmt(ins) : '');
+    setVal('simMode', 'normal');
+    setVal('simExt', '2');
+    simOn = true;
+    applySimInputs();
+  }
+
+  // Применяет значения полей моделирования к сценарию (вызывается и при ручной правке)
+  function applySimInputs() {
+    var xe   = parseNum(getVal('simXe')) || 0;
+    var ins  = parseNum(getVal('simIns')) || 0;
+    var mode = getVal('simMode') || 'normal';
+    var extH = parseNum(getVal('simExt')) || 2;
+    var extBox = document.getElementById('simExtBox');
+    if (extBox) extBox.style.display = mode === 'normal' ? 'none' : '';
+    if (!(xe > 0) && !(ins > 0)) { scVirtual = []; renderBgChart(); return; }
+    var perXe = parseNum(getVal('perXe')) || 12;
+    scVirtual = [{
+      created_at: new Date().toISOString(),
+      xe:  xe  > 0 ? xe  : null,
+      ins: ins > 0 ? ins : null,
+      grams: xe > 0 ? xe * perXe : null,
+      gi: lastCalc && lastCalc.gi !== null && lastCalc.gi !== undefined ? lastCalc.gi : null,
+      mode: ins > 0 ? mode : null,
+      extMin: Math.round(extH * 60),
+      virtual: true
+    }];
+    renderBgChart();
+    updateSimBtn();
+  }
+
+  function updateSimBtn() {
+    var b = document.getElementById('modelBtn');
+    if (b) b.textContent = simOn
+      ? '🧪 Моделирование включена — нажми, чтобы выключить'
+      : '🧪 Моделирование';
+    var box = document.getElementById('simControls');
+    if (box) box.style.display = simOn ? 'flex' : 'none';
+  }
+
+  ['simXe', 'simIns', 'simExt'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('input', function () { if (simOn) applySimInputs(); });
+  });
+  (function () {
+    var el = document.getElementById('simMode');
+    if (el) el.addEventListener('change', function () { if (simOn) applySimInputs(); });
+  })();
 
   // коэффициент «Инсулина на 1 ХЕ» по текущему времени
   function insPerXeAt(d) {
@@ -1422,11 +1527,13 @@
       var b = carbs / perXe;
       xe = fmt(b);
       ins = fmt(b * insPerXe);
+      lastCalc = { xe: b, mealIns: b * insPerXe, grams: carbs, gi: contextGi };
       f = carbs100 + ' г × ' + fmt(weight) + ' ÷ 100 = ' + fmt(carbs) + ' г;  ' +
           fmt(carbs) + ' г ÷ ' + perXe + ' = ' + xe + ' ХЕ;  ' +
           xe + ' ХЕ × ' + fmt(insPerXe) + ' = ' + ins + ' ед';
     } else {
       f = 'Введите углеводы в 100 г и вес, чтобы увидеть расчёт';
+      lastCalc = null;
     }
     document.getElementById('xe').textContent = xe || '—';
     document.getElementById('ins').textContent = ins || '—';
@@ -1962,8 +2069,8 @@
     var D = (gi === undefined || gi === null) ? 165 : (gi >= 70 ? 105 : (gi >= 56 ? 165 : 210));
     var tauC = D / 3; // минуты
     function absorbed(t) { return 1 - (1 + t / tauC) * Math.exp(-t / tauC); }
-    // нормировка: к концу DIA (4,5 ч) инсулин полностью отработал
-    var gDia = insulinAction(270);
+    // нормировка: к концу DIA помпы инсулин полностью отработал
+    var gDia = insulinAction((parseNum(getVal('pumpDia')) || 4.5) * 60);
     function insulin(t) { return insulinAction(t) / gDia; }
     var pts = [];
     for (var m = 0; m <= FORECAST_HOURS * 60; m += 10) {
@@ -1977,7 +2084,7 @@
   // график Монитора — точная копия графика Журнала:
   // факт, след прогноза, пунктир, пики, часовые вертикали, маркеры доз
   function renderBgChart() {
-    renderJournalChart(jLastEntries, 'bgChart');
+    renderJournalChart(jLastEntries, 'bgChart', scVirtual);
   }
 
   // шапка карточки сахара — общая для Дневника и Журнала
@@ -3213,7 +3320,11 @@
   }
 
   // svgId: куда рисовать ('jChart' — журнал, 'bgChart' — Монитор: график тот же)
-  function renderJournalChart(entries, svgId) {
+  function renderJournalChart(entries, svgId, virtualEntries) {
+    // virtualEntries — сценарные записи моделирования: участвуют в расчёте
+    // прогноза и рисуются маркерами, но не сохраняются и не отправляются
+    var simEntries = virtualEntries && virtualEntries.length
+      ? entries.concat(virtualEntries) : entries;
     var svg = document.getElementById(svgId || 'jChart');
     if (!svg) return;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
@@ -3236,13 +3347,33 @@
     // через эффекты всех записей журнала (еда и инсулин), и вперёд на горизонт;
     // прошедшая часть позволяет сравнить «прогноз → факт» прямо на графике
     var isf = parseNum(getVal('isf')) || ISF_DEFAULT;
-    var tauC = 55; // усреднённая кривая усвоения углеводов
-    function absorbed(t) { return 1 - (1 + t / tauC) * Math.exp(-t / tauC); }
-    var gDia = insulinAction(270);
+    // Кривая усвоения углеводов — по ГИ записи и объёму порции:
+    // базовая длительность всасывания D по ГИ (105 быстрые / 165 средние / 210 медленные,
+    // как в прогнозе калькулятора), масштабируется с размером порции:
+    // большая еда физически не может всосаться с той же скоростью, что маленькая.
+    function absorbedT(t, tau) { return 1 - (1 + t / tau) * Math.exp(-t / tau); }
+    function carbTau(gi, grams) {
+      var D = (gi === null || gi === undefined) ? 165 : (gi >= 70 ? 105 : (gi >= 56 ? 165 : 210));
+      if (grams > 0) D *= Math.sqrt(Math.min(Math.max(grams, 10), 240) / 60);
+      return Math.min(Math.max(D / 3, 20), 110); // полураспад всасывания 20–110 мин
+    }
+    // ГИ записи — из сценария/калькулятора либо средневзвешенный по пунктам приёма пищи
+    function recordGi(t) {
+      var wSum = 0, cSum = 0;
+      (t.items || []).forEach(function (it) {
+        var g = parseNum(it.carbs), w = parseNum(it.weight), gi = parseNum(it.gi);
+        if (g !== null && w !== null && gi !== null && g * w > 0) {
+          wSum += g * w / 100 * gi;
+          cSum += g * w / 100;
+        }
+      });
+      return cSum > 0 ? wSum / cSum : null;
+    }
+    var gDia = insulinAction((parseNum(getVal('pumpDia')) || 4.5) * 60);
     var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
     var acting = [];
     var teOldest = null;
-    entries.forEach(function (t) {
+    simEntries.forEach(function (t) {
       if (!t.ins && !t.xe) return;
       var te = new Date(t.created_at).getTime();
       if (te > now || te < t0) return;   // только записи в окне графика
@@ -3252,7 +3383,25 @@
       var carbAmp = (t.xe || 0) * isf * insPerXeAt(new Date(te));
       var insAmp = (t.ins || 0) * isf;
       if (!(carbAmp > 0) && !(insAmp > 0)) return;
-      acting.push({ te: te, carb: carbAmp, ins: insAmp });
+      var gi = (t.gi !== null && t.gi !== undefined) ? t.gi : recordGi(t);
+      var grams = (t.grams > 0) ? t.grams : (t.xe || 0) * (parseNum(getVal('perXe')) || 12);
+      if (carbAmp > 0) acting.push({ te: te, carb: carbAmp, tau: carbTau(gi, grams) });
+      // Режим введения болюса (в моделировании): «растянутый» — вся доза равномерной
+      // волной за extMin минут, «комбинир.» — половина сейчас, половина волной.
+      // Записи журнала, как и раньше, считаются разовым болюсом.
+      if (insAmp > 0) {
+        var parts = [{ off: 0, f: 1 }]; // обычный болюс
+        if (t.virtual && (t.mode === 'square' || t.mode === 'multiwave')) {
+          var extMin = Math.min(Math.max(parseNum(t.extMin) || 120, 15), 480);
+          var n = Math.max(2, Math.round(extMin / 15)); // шаг волны — 15 минут
+          parts = t.mode === 'square' ? [] : [{ off: 0, f: 0.5 }];
+          var waveF = t.mode === 'square' ? 1 : 0.5;
+          for (var k = 1; k <= n; k++) parts.push({ off: Math.round(extMin * k / n), f: waveF / n });
+        }
+        parts.forEach(function (p) {
+          acting.push({ te: te + p.off * 60000, ins: insAmp * p.f });
+        });
+      }
       if (teOldest === null || te < teOldest) teOldest = te;
     });
     // ---- расчёт активного базала помпы (из настроек профиля) ----
@@ -3275,14 +3424,6 @@
     //  т.к. при вычитании currEffect → futEffect он давал бы ноль)
 
     if (allActive.length || basalDecay > 0) {
-      // Считаем базал за горизонт прогноза
-      var totalBasalUnits = 0;
-      var hFromH = new Date(now).getHours();
-      var secLeft = (60 - new Date(now).getSeconds());
-      totalBasalUnits += (parseNum(getVal('basal' + hFromH)) || 0.4) * (secLeft / 3600);
-      for (var bh = 1; bh <= J_FC_HOURS; bh++) {
-        totalBasalUnits += (parseNum(getVal('basal' + ((hFromH + bh) % 24))) || 0.4) / 60;
-      }
       // Текущий тренд (для мягкого начала прогноза)
       var trendPerMin = bgTrendPerMin(pts) || 0;
       // Ограничиваем тренд физиологическими пределами (макс ±0.5 ммоль/мин)
@@ -3299,50 +3440,40 @@
         var mm = trendPerMin * decayFactor;
         // Начинаем с текущего BG и добавляем инерцию тренда
         var bg = mmolLast + mm;
-        // Считаем полные остатки эффектов от ВСЕХ записей к моменту now+mins
-        var totalCarbsRemaining = 0; // сколько ХЕ ещё не усвоено
-        var totalInsulinActive = 0;  // сколько единиц инсулина ещё действует
+        // Прирост эффекта к будущему моменту ОТНОСИТЕЛЬНО «сейчас»:
+        // прошедшая часть эффекта уже отражена в текущем сахаре, поэтому
+        // учитывается только разница «эффект в будущем − эффект сейчас»
+        var totalCarbFuture = 0; // будущий подъём от неусвоенных углеводов, ммоль
+        var totalInsFuture = 0;  // будущее снижение от неотработавшего инсулина, ммоль
         allActive.forEach(function (a) {
-          var dt = (mins + (now - a.te) / 60000); // время от записи до будущего момента
-          if (dt < 0 || !isFinite(dt)) return;
+          var an = (now - a.te) / 60000; // возраст записи сейчас, мин
+          var dt = an + mins;            // возраст записи в будущем моменте, мин
+          if (dt <= an) return;
           if (a.carb > 0) {
-            var absorbedFrac = Math.min(1, Math.max(0, absorbed(dt)));
-            totalCarbsRemaining += a.carb * (1 - absorbedFrac);
+            totalCarbFuture += a.carb * (absorbedT(dt, a.tau) - absorbedT(an, a.tau));
           }
           if (a.ins > 0) {
-            var actionFrac = Math.max(0, Math.min(1, insulinAction(dt) / gDia));
-            totalInsulinActive += a.ins * actionFrac;
+            // доза может быть ещё не введена (волна растянутого болюса в будущем):
+            // до момента введения её действие равно нулю
+            var fNow = an > 0 ? insulinAction(an) / gDia : 0;
+            var fFut = dt > 0 ? insulinAction(dt) / gDia : 0;
+            totalInsFuture += a.ins * (fFut - fNow);
           }
         });
-        // Ограничиваем максимальный эффект от остатков (предотвращает наложение нескольких болюсов)
-        // Максимум 2 ХЕ "лежит" в крови одновременно, максимум 3 ед инсулина активна
-        if (totalCarbsRemaining > 2.5) totalCarbsRemaining = 2.5;
-        if (totalInsulinActive > 3.5) totalInsulinActive = 3.5;
-        // Эффекты: углеводы поднимают (коэфф 0.7 для запаса), инсулин опускает
-        var carbRise = totalCarbsRemaining * isf * 0.7;
-        var insDrop = totalInsulinActive * isf;
-        // Базальное снижение (линейное по времени)
-        var basalRate = totalBasalUnits > 0 ? totalBasalUnits * isf / (J_FC_HOURS * 60) : 0;
-        var basalDrop = basalRate * mins;
-        // Объединяем всё
-        bg += carbRise - insDrop - basalDrop;
-        // ЖЁСТКОЕ ограничение: прогноз не может уходить дальше ±4 ммоль от текущего BG
-        // Это предотвращает нереалистичные "качели" при наложении нескольких записей
-        var swingLimit = 4.0;
-        if (bg < mmolLast - swingLimit) bg = mmolLast - swingLimit;
-        if (bg > mmolLast + swingLimit) bg = mmolLast + swingLimit;
-        // ЖЁСТКОЕ ограничение скорости изменения между соседними точками прогноза
-        // Физиологически невозможно изменить сахар быстрее чем 0.5 ммоль/мин вверх
-        // или 0.7 ммоль/мин вниз — если модель обещает больше, значит она ошибается
-        var prevMmol = fc[fc.length - 1].mmol;
-        var diff = bg - prevMmol;
-        if (diff > 0.5) bg = prevMmol + 0.5;
-        if (diff < -0.7) bg = prevMmol - 0.7;
+        // Базал намеренно не вычитается: в стационарном состоянии он уже
+        // сбалансирован (его эффект виден в текущем сахаре и тренде),
+        // вычитание будущего базала давало бы ложный обвал прогноза
+        bg += totalCarbFuture - totalInsFuture;
+        // Физиологическое ограничение скорости относительно МОДЕЛЬНОЙ кривой:
+        // лимит считается от неограниченного значения предыдущего шага, поэтому
+        // ошибка не накапливается и линия не «проскакивает» мимо модели на спаде
+        var prevModel = fc.length > 1 ? fc[fc.length - 1].model : mmolLast;
+        var mmol = Math.max(prevModel - 1.5, Math.min(prevModel + 1.5, bg));
         // Глобальные пределы
-        fc.push({ t: t, mmol: Math.min(Math.max(bg, 3.3), 35) });
+        fc.push({ t: t, mmol: Math.min(Math.max(mmol, 3.3), 35), model: bg });
       }
       forecasts.push(fc);
-      jFcCommit(fc, now); // прошедшая часть прежнего прогноза уходит в след
+      if (!virtualEntries || !virtualEntries.length) jFcCommit(fc, now); // прошедшая часть прежнего прогноза уходит в след; сценарий — мимо следа
     }
     // след: замороженная прошедшая часть прогнозной линии
     var fcTrail = jFcLoadTrail();
@@ -3490,7 +3621,7 @@
     var axisY = H - 14;
     svg.appendChild(bgChartEl('line',
       { x1: padL, y1: axisY, x2: W - padR, y2: axisY, stroke: '#E5E5EA', 'stroke-width': 1 }));
-    entries.forEach(function (t) {
+    simEntries.forEach(function (t) {
       var te = new Date(t.created_at).getTime();
       if (te < t0 || te > t1) return;
       var x = Math.min(Math.max(X(te), padL + 10), W - padR - 10);
