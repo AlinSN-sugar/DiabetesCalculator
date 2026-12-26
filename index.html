@@ -1350,15 +1350,17 @@
   // Наклон сахара по последним показаниям, ммоль/мин (для инерции прогноза).
   // Сравнивается последняя точка с точкой ~15 минутами раньше.
   function bgTrendPerMin(pts) {
-    if (!pts || pts.length < 2) return 0;
+    if (!pts || pts.length < 2) return null;
     var last = pts[pts.length - 1];
     var older = null;
     for (var i = pts.length - 2; i >= 0; i--) {
       if (last.date - pts[i].date >= 15 * 60000) { older = pts[i]; break; }
     }
-    if (!older) older = pts[0];
+    // нет точки с базой ≥15 минут — тренд ненадёжен (null, а не 0: «неизвестно»
+    // и «ровно» — разные вещи, от этого зависит вычитание модельного наклона)
+    if (!older) return null;
     var mins = (last.date - older.date) / 60000;
-    if (mins < 5) return 0;
+    if (mins < 5) return null;
     return ((last.sgv - older.sgv) / MGDL_PER_MMOL) / mins;
   }
 
@@ -2064,11 +2066,13 @@
     var isf = parseNum(document.getElementById('isf').value) || ISF_DEFAULT;
     var total = forecastData.dose * isf; // суммарный размах, ммоль/л
     if (!(total > 0)) return null;
-    // длительность усвоения углеводов по GI
+    // длительность усвоения углеводов по GI; двухкомпонентная модель:
+    // 75% на GI-тау + 25% медленный хвост тау ×3 (как в прогнозе Журнала)
     var gi = forecastData.gi;
     var D = (gi === undefined || gi === null) ? 165 : (gi >= 70 ? 105 : (gi >= 56 ? 165 : 210));
     var tauC = D / 3; // минуты
-    function absorbed(t) { return 1 - (1 + t / tauC) * Math.exp(-t / tauC); }
+    function absorbed(t) { return 0.75 * (1 - (1 + t / tauC) * Math.exp(-t / tauC)) +
+                                 0.25 * (1 - (1 + t / (tauC * 3)) * Math.exp(-t / (tauC * 3))); }
     // нормировка: к концу DIA помпы инсулин полностью отработал
     var gDia = insulinAction((parseNum(getVal('pumpDia')) || 4.5) * 60);
     function insulin(t) { return insulinAction(t) / gDia; }
@@ -2589,6 +2593,12 @@
       note: fullNote,
       items: items
     };
+    // Быстрая запись «только ХЕ» (без продуктов): если указан ГИ — сохраняем
+    // его на уровне записи, модель всасывания использует его вместо среднего
+    if (!items.length && xe > 0) {
+      var quickGi = parseNum(getVal('jGi'));
+      if (quickGi !== null && quickGi >= 0 && quickGi <= 100) entry.gi = quickGi;
+    }
     var btn = document.querySelector('.j-save');
     btn.disabled = true; btn.textContent = 'записываю…';
     ghLoad()
@@ -3272,7 +3282,7 @@
             }
           }
         });
-        if (pairs > 2 && maxDev < 0.5) changed = false;
+        if (pairs > 2 && maxDev < 0.25) changed = false;
       }
       if (changed) {
         cur = { ts: now, pts: fc.map(function (p) { return [p.t, Math.round(p.mmol * 100) / 100]; }) };
@@ -3385,7 +3395,15 @@
       if (!(carbAmp > 0) && !(insAmp > 0)) return;
       var gi = (t.gi !== null && t.gi !== undefined) ? t.gi : recordGi(t);
       var grams = (t.grams > 0) ? t.grams : (t.xe || 0) * (parseNum(getVal('perXe')) || 12);
-      if (carbAmp > 0) acting.push({ te: te, carb: carbAmp, tau: carbTau(gi, grams) });
+      // Двухкомпонентное всасывание: ~75% углеводов — на GI-тау (быстрая фаза),
+      // ~25% — медленный хвост с тау ×3 (жиры/белки/сложные у/в дают растянутую
+      // волну). Без хвоста модель в горизонте 2–4 ч видит «инсулин без топлива»
+      // и рисует провалы, которых факт не подтверждает
+      if (carbAmp > 0) {
+        var tauC = carbTau(gi, grams);
+        acting.push({ te: te, carb: carbAmp * 0.75, tau: tauC });
+        acting.push({ te: te, carb: carbAmp * 0.25, tau: tauC * 3 });
+      }
       // Режим введения болюса (в моделировании): «растянутый» — вся доза равномерной
       // волной за extMin минут, «комбинир.» — половина сейчас, половина волной.
       // Записи журнала, как и раньше, считаются разовым болюсом.
@@ -3424,26 +3442,48 @@
     //  т.к. при вычитании currEffect → futEffect он давал бы ноль)
 
     if (allActive.length || basalDecay > 0) {
-      // Текущий тренд (для мягкого начала прогноза)
-      var trendPerMin = bgTrendPerMin(pts) || 0;
+      // Наблюдаемый тренд (наклон по последним 15 минутам); null — данных
+      // за 15 минут нет, тогда инерцию не применяем вовсе (нечего вычитать
+      // из модельного наклона, и переносить неизвестное нельзя)
+      var trendVal = bgTrendPerMin(pts);
+      var trendKnown = trendVal !== null;
       // Ограничиваем тренд физиологическими пределами (макс ±0.5 ммоль/мин)
       var maxTrend = 0.5;
-      trendPerMin = Math.max(-maxTrend, Math.min(maxTrend, trendPerMin));
-      // Характерное время затухания тренда, минут
-      var TREND_TAU = 45;
+      var trendPerMin = Math.max(-maxTrend, Math.min(maxTrend, trendVal || 0));
+      // Модельный наклон «сейчас»: сколько ммоль/мин добавляют остаточные
+      // эффекты активных записей в текущий момент. Нужен, чтобы инерцией
+      // переносить только НЕобъяснённую частью модели часть тренда — иначе
+      // один и тот же эффект (например, свежий болюс) учитывается дважды:
+      // и в остатке действия, и в переносимом тренде.
+      var modelSlope = 0;
+      allActive.forEach(function (a) {
+        var an = (now - a.te) / 60000;
+        if (a.carb > 0 && an > 0) {
+          // производная absorbedT по времени: (t/tau²)·e^(−t/tau)
+          modelSlope += a.carb * (an / (a.tau * a.tau)) * Math.exp(-an / a.tau);
+        }
+        if (a.ins > 0 && an > 0 && an <= (parseNum(getVal('pumpDia')) || 4.5) * 60) {
+          // производная insulinAction по минутам: (u²·e^(−u))/peak, u = 2·an/peak
+          var uS = 2 * an / (parseNum(getVal('pumpPeak')) || 100);
+          modelSlope -= a.ins * (uS * uS * Math.exp(-uS)) / (parseNum(getVal('pumpPeak')) || 100) / gDia;
+        }
+      });
+      // Инерция — только необъяснённая моделью часть тренда, с коротким
+      // затуханием (15 мин): волнистый реальный профиль не оправдывает
+      // многочасового переноса наблюдаемого наклона
+      var trendDiff = trendKnown
+        ? Math.max(-0.2, Math.min(0.2, trendPerMin - modelSlope))
+        : 0;
+      var TREND_TAU = 15;
       // Прогноз: пошагово считаем BG для каждого шага по минуте
       // Для каждого future момента: остаток углеводов + остаток инсулина + базал + инерция
       var fc = [{ t: now, mmol: mmolLast }];
       var tEnd = now + J_FC_HOURS * 3600 * 1000;
       for (var t = now + 600000; t <= tEnd; t += 600000) {
         var mins = (t - now) / 60000;
-        // Текущий тренд несётся вперёд с плавным затуханием скорости
-        // (характерное время TREND_TAU минут): продолжающийся несколько часов
-        // подъём означает, что еда всасывается прямо сейчас, и резко он
-        // оборваться не может. Суммарный вклад за минуты:
-        // скорость × TREND_TAU × (1 − e^(−минуты/TREND_TAU)), т.е. вклад
-        // нарастает и асимптотически стремится к скорость × TREND_TAU.
-        var mm = trendPerMin * TREND_TAU * (1 - Math.exp(-mins / TREND_TAU));
+        // Необъяснённый тренд несётся вперёд с затуханием скорости:
+        // вклад = скорость × TREND_TAU × (1 − e^(−минуты/TREND_TAU))
+        var mm = trendDiff * TREND_TAU * (1 - Math.exp(-mins / TREND_TAU));
         // Начинаем с текущего BG и добавляем инерцию тренда
         var bg = mmolLast + mm;
         // Прирост эффекта к будущему моменту ОТНОСИТЕЛЬНО «сейчас»:
@@ -3460,9 +3500,12 @@
           }
           if (a.ins > 0) {
             // доза может быть ещё не введена (волна растянутого болюса в будущем):
-            // до момента введения её действие равно нулю
-            var fNow = an > 0 ? insulinAction(an) / gDia : 0;
-            var fFut = dt > 0 ? insulinAction(dt) / gDia : 0;
+            // до момента введения её действие равно нулю.
+            // Доля отработавшего ограничена 1: после DIA эффект дозы исчерпан,
+            // кривая дальше кривой нормировки учитывать не должна (иначе дозы
+            // старше DIA дают призрачный «ползущий» вклад)
+            var fNow = an > 0 ? Math.min(insulinAction(an), gDia) / gDia : 0;
+            var fFut = dt > 0 ? Math.min(insulinAction(dt), gDia) / gDia : 0;
             totalInsFuture += a.ins * (fFut - fNow);
           }
         });

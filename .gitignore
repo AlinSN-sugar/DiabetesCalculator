@@ -5,3 +5,6 @@ Thumbs.db
 token.txt
 *.pdf
 report-day.html
+
+# данные наблюдения прогноза (локальные, не публиковать)
+bg-obs.json
