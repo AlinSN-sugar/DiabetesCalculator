@@ -3518,8 +3518,10 @@
         // ошибка не накапливается и линия не «проскакивает» мимо модели на спаде
         var prevModel = fc.length > 1 ? fc[fc.length - 1].model : mmolLast;
         var mmol = Math.max(prevModel - 1.5, Math.min(prevModel + 1.5, bg));
-        // Глобальные пределы
-        fc.push({ t: t, mmol: Math.min(Math.max(mmol, 3.3), 35), model: bg });
+        // Глобальные пределы; флаг floor — модельная точка ЛЕЖИТ на полу:
+        // модель посчитала ниже 3.3, дальше — зона неопределённости
+        // (реальный сахар там непредсказуем: контррегуляция печени и т.п.)
+        fc.push({ t: t, mmol: Math.min(Math.max(mmol, 3.3), 35), model: bg, floor: bg < 3.3 });
       }
       forecasts.push(fc);
       if (!virtualEntries || !virtualEntries.length) jFcCommit(fc, now); // прошедшая часть прежнего прогноза уходит в след; сценарий — мимо следа
@@ -3623,10 +3625,32 @@
         }));
       }
       var seg = (past.length ? [past[past.length - 1]] : []).concat(future);
-      svg.appendChild(bgChartEl('polyline', {
-        points: seg.map(function (p) { return X(p.t).toFixed(1) + ',' + Y(p.mmol).toFixed(1); }).join(' '),
-        'class': 'bg-forecast'
-      }));
+      // Мягкий пол: после первой точки, которую модель посчитала ниже 3.3,
+      // линия ОБРЫВАЕТСЯ — дальше модель ничего осмысленного не говорит,
+      // и продолжать линию (пусть бледную) значило бы рисовать выдумку
+      var iFloor = -1;
+      for (var si = 0; si < seg.length; si++) {
+        if (seg[si].floor) { iFloor = si; break; }
+      }
+      var solid = iFloor < 0 ? seg : seg.slice(0, iFloor + 1);
+      if (solid.length > 1) {
+        svg.appendChild(bgChartEl('polyline', {
+          points: solid.map(function (p) { return X(p.t).toFixed(1) + ',' + Y(p.mmol).toFixed(1); }).join(' '),
+          'class': 'bg-forecast'
+        }));
+        if (iFloor >= 0) {
+          // подпись у обрыва: «дальше — вне модели», чтобы конец линии
+          // не выглядел как ошибка отрисовки
+          var lastS = solid[solid.length - 1];
+          var lb = bgChartEl('text', {
+            x: Math.min(X(lastS.t) + 4, W - padR - 4), y: Y(lastS.mmol) - 5,
+            'class': 'bg-axis', 'text-anchor': 'start', 'font-size': 9, fill: '#FF3B30',
+            'fill-opacity': .55
+          });
+          lb.textContent = '≤3,3 — вне модели';
+          svg.appendChild(lb);
+        }
+      }
       // экстремумы прогноза от текущего момента: пик роста (красный)
       // и точка спада (синяя); прошлое не размечается
       var fut = c.filter(function (p) { return p.t > now + 5 * 60000; });
