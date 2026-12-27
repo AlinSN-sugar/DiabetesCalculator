@@ -149,6 +149,8 @@
   #journalView .result .res-field { margin-top: 0; }
   #journalView .result select.res-field { margin-top: 2px; }
   #journalView .results, #calcView .results { margin-bottom: 10px; }
+  /* «Записать» ближе к плиткам: зазор вдвое меньше (10+5=15 → 2.5+5=7.5) */
+  #journalView .results { margin-bottom: 2.5px; }
   .note { font-size: 11.5px; color: #7c887d; margin-top: 10px; line-height: 1.4; }
   .note.warn {
     background: rgba(255,59,48,.1);
@@ -181,6 +183,16 @@
 
   /* ---- продукты ---- */
   .search { margin-bottom: 10px; }
+  /* выпадающий список подсказок поиска (Монитор, Журнал) */
+  .search.ac-wrap { position: relative; margin-bottom: 0; flex: 1; }
+  .ac-drop {
+    position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+    z-index: 60; display: none;
+    max-height: 250px; overflow-y: auto;
+    background: #fff; border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.18);
+  }
+  .ac-drop:not(:empty) { display: block; }
   .plist {
     max-height: 300px;
     overflow-y: auto;
@@ -301,6 +313,14 @@
   /* подпись внутри поля (плейсхолдер вместо label) — мельче, чтобы влезала целиком */
   .carbs3 input { padding-left: 6px; padding-right: 6px; }
   .carbs3 input::placeholder { font-size: 10.5px; color: #8E8E93; }
+  /* кнопка «в корзину» — по центру высоты соседних полей (Монитор, Журнал) */
+  .add-basket {
+    flex: 0 0 auto; width: 30px; height: 30px; align-self: center;
+    border: 1px solid #ddd; border-radius: 8px; background: #f2f2f7;
+    font-size: 14px; cursor: pointer; color: #248A3D; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .add-basket:active { background: #e2e2e7; }
   /* ===== настройки в стиле iOS Settings (компактно, столбцами) ===== */
   #settingsView .card { padding: 6px 12px 8px; margin-bottom: 10px; overflow: hidden; }
   #settingsView .card-title {
@@ -478,12 +498,14 @@
   .trend-banner b.trend-xe { font-size: 17px; color: #007AFF; }
   /* ---- вкладка Журнал ---- */
   .j-save {
-    width: 100%; margin-top: 10px; padding: 11px;
-    border: none; border-radius: 12px;
-    background: #34C759; color: #fff;
-    font-size: 14px; font-weight: 700; cursor: pointer;
+    width: 100%; margin-top: 5px; padding: 8px;
+    border: 1.5px solid #333; border-radius: 8px;
+    background: #f2f2f7; color: #333;
+    font-size: 13px; font-weight: 700; cursor: pointer;
   }
-  .j-save:active { background: #2AA64A; }
+  .j-save:active { background: #e2e2e7; }
+  /* поля Дата/Время в Журнале — пониже стандартных */
+  #jDate, #jTime { padding: 5px 10px; font-size: 15px; }
   .j-day { font-size: 12px; font-weight: 700; color: #8E8E93; margin: 10px 2px 4px; text-transform: capitalize; cursor: pointer; user-select: none; display: flex; align-items: center; gap: 5px; }
   .j-day .j-chev { font-size: 10px; width: 10px; color: #C7C7CC; }
   .j-day .j-cnt { font-weight: 600; font-size: 10.5px; color: #C7C7CC; margin-left: 2px; }
@@ -514,7 +536,7 @@
 <body>
 <div class="phone">
   <div class="tabs">
-    <button class="tab active" id="tabCalc" onclick="switchTab('calc')">Монитор</button>
+    <button class="tab active" id="tabCalc" onclick="switchTab('calc')">Прогноз</button>
     <button class="tab" id="tabJournal" onclick="switchTab('journal')">Журнал</button>
     <button class="tab" id="tabFood" onclick="switchTab('food')">Продукты</button>
     <button class="tab" id="tabSettings" onclick="switchTab('settings')" title="Настройки">⚙</button>
@@ -531,9 +553,17 @@
       <div class="card-title bg-title">🩸 <span class="bg-title-val" id="bgTitleVal">—</span> <span class="bg-trend" id="bgTrend"></span><span class="bg-time" id="bgNote"></span><button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button></div>
       <svg id="bgChart" class="bg-chart hidden"></svg>
     </div>
+    <button id="modelBtn" onclick="runScenario()"
+      style="width:calc(100% - 4px);padding:8px;margin:6px 2px 0;border:1.5px solid #333;border-radius:8px;background:#f2f2f7;cursor:pointer;font-size:13px;color:#333;">👁 Посмотреть прогноз</button>
 
     <div class="card green">
-      <div class="card-title" style="white-space:nowrap;font-size:12.5px"><span>🥖 Введи для расчёта или выбери из Продуктов</span><button class="meal-clear hidden" id="carbsClearBtn" onclick="clearCarbs()" title="Очистить поля">🗑</button><button class="meal-clear hidden" id="mealClearBtn" onclick="clearMeal()" title="Очистить приём пищи">🗑</button></div>
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
+        <div class="search ac-wrap">
+          <input id="calcSearch" type="text" placeholder="Поиск продукта..." autocomplete="off">
+          <div class="ac-drop" id="calcPlist"></div>
+        </div>
+        <button class="meal-clear hidden" id="carbsClearBtn" onclick="clearCarbs()" title="Очистить поля">🗑</button><button class="meal-clear hidden" id="mealClearBtn" onclick="clearMeal()" title="Очистить приём пищи">🗑</button>
+      </div>
       <div class="carbs-row carbs3">
         <div class="field">
           <input id="carbs" type="text" inputmode="decimal" placeholder="Углеводов в 100 г, г">
@@ -544,11 +574,14 @@
         <div class="field">
           <input id="giInput" type="text" inputmode="decimal" placeholder="ГИ 0–100 (необяз.)">
         </div>
+        <button class="add-basket" onclick="addCalcBasket()" title="Добавить в корзину">➕</button>
       </div>
+      <div class="plist" id="calcPlist"></div>
+      <div id="calcBasket"></div>
       <div class="meal-dup" id="mealDup">здесь будет список при выборе Продуктов</div>
     </div>
 
-    <div class="res-label">Расчетные значения (можно менять вручную или просто ввести)</div>
+    <div class="res-label">Расчетные значения</div>
     <div class="results">
       <div class="result xe">
         <div class="name">Хлебные единицы</div>
@@ -570,11 +603,7 @@
     <div class="gi-hint hidden" id="doseHint"></div>
     <div class="gi-hint hidden" id="corrHint" style="margin-top:6px"></div>
 
-    <div class="formula" id="formula">Введите углеводы, чтобы увидеть расчёт</div>
-    <button id="modelBtn" onclick="runScenario()"
-      style="width:100%;padding:8px;margin:6px 0 0;border:1px solid #ddd;border-radius:8px;background:#f2f2f7;cursor:pointer;font-size:13px;color:#333;">🧪 Моделирование</button>
-    <div id="simControls"
-      style="display:none;flex-direction:column;gap:5px;margin:6px 0 0;padding:8px;border:1px solid #e5e5ea;border-radius:8px;background:#fafafa;font-size:12px;color:#333;">
+    <div id="simControls"      style="display:none;flex-direction:column;gap:5px;margin:6px 0 0;padding:8px;border:1px solid #e5e5ea;border-radius:8px;background:#fafafa;font-size:12px;color:#333;">
       <div style="display:flex;gap:6px;">
         <label style="flex:1;display:flex;flex-direction:column;gap:2px;">ХЕ
           <input id="simXe" type="text" inputmode="decimal"
@@ -615,7 +644,13 @@
 
     <!-- форма новой записи: порядок карточек как в Дневнике -->
     <div class="card green">
-      <div class="card-title" style="white-space:nowrap;font-size:12.5px"><span>🥖 Введи для расчёта или выбери из Продуктов</span><button class="meal-clear hidden" id="jCarbsClearBtn" onclick="jClearFree()" title="Очистить поля">🗑</button><button class="meal-clear hidden" id="jAttachClearBtn" onclick="jDetachMeal()" title="Убрать приём">🗑</button></div>
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
+        <div class="search ac-wrap">
+          <input id="jSearch" type="text" placeholder="Поиск продукта..." autocomplete="off">
+          <div class="ac-drop" id="jPlist"></div>
+        </div>
+        <button class="meal-clear hidden" id="jCarbsClearBtn" onclick="jClearFree()" title="Очистить поля">🗑</button><button class="meal-clear hidden" id="jAttachClearBtn" onclick="jDetachMeal()" title="Убрать приём">🗑</button>
+      </div>
       <div class="carbs-row carbs3">
         <div class="field">
           <input id="jCarbs" type="text" inputmode="decimal" placeholder="Углеводов в 100 г, г">
@@ -626,24 +661,14 @@
         <div class="field">
           <input id="jGi" type="text" inputmode="decimal" placeholder="ГИ 0–100 (необяз.)">
         </div>
+        <button class="add-basket" onclick="addJBasket()" title="Добавить в корзину">➕</button>
       </div>
-      <div class="meal-dup" id="jMealDup">здесь будет список при выборе Продуктов</div>
-    </div>
-
-    <div class="card white">
-      <div class="carbs-row" style="padding-top:2px">
-        <div class="field">
-          <label>Дата</label>
-          <input id="jDate" type="date">
-        </div>
-        <div class="field">
-          <label>Время</label>
-          <input id="jTime" type="time">
-        </div>
-      </div>
+      <div class="plist" id="jPlist"></div>
+      <div id="jBasket"></div>
     </div>
 
     <div class="res-label">Расчетные значения (можно менять вручную или просто ввести)</div>
+
     <div class="results">
       <div class="result xe">
         <div class="name">Хлебные единицы</div>
@@ -666,9 +691,22 @@
       </div>
     </div>
 
-    <div class="formula" id="jFormula">Введите углеводы, чтобы увидеть расчёт</div>
-
     <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
+
+    <div class="card white" style="padding-top:6px;padding-bottom:6px">
+      <div class="carbs-row" style="padding-top:2px">
+        <div class="field">
+          <label>Дата</label>
+          <input id="jDate" type="date">
+        </div>
+        <div class="field">
+          <label>Время</label>
+          <input id="jTime" type="time">
+        </div>
+      </div>
+    </div>
+
+    <div class="meal-dup" id="jMealDup">здесь будет список при выборе Продуктов</div>
 
     <!-- список записей (сворачивается, состояние — в localStorage jListFold) -->
     <div class="card white">
@@ -1083,7 +1121,6 @@
     { cat: '🛒 Магазинные продукты', name: 'Хлебцы пшеничные',           carbs: 70 },
     { cat: '🛒 Магазинные продукты', name: 'Сухарики со вкусом',         carbs: 65 },
     { cat: '🛒 Магазинные продукты', name: 'Лапша быстрого приготовления', carbs: 62 },
-    { cat: '🛒 Магазинные продукты', name: 'Картофельное пюре из порошка', carbs: 80 },
     { cat: '🛒 Магазинные продукты', name: 'Мороженое эскимо',           carbs: 25 },
 
     // --- Готовые блюда ---
@@ -1097,6 +1134,7 @@
     { cat: '🍳 Готовые блюда', name: 'Шаурма',                   carbs: 25 },
     { cat: '🍳 Готовые блюда', name: 'Сосиска в тесте',          carbs: 35 },
     { cat: '🍳 Готовые блюда', name: 'Наггетсы',                 carbs: 18 },
+    { cat: '🍳 Готовые блюда', name: 'Картофельное пюре',        carbs: 15 },
     { cat: '🍳 Готовые блюда', name: 'Картофель по-деревенски',  carbs: 30 },
     { cat: '🍳 Готовые блюда', name: 'Драники',                  carbs: 28 },
     { cat: '🍳 Готовые блюда', name: 'Панкейки',                 carbs: 45 },
@@ -1170,7 +1208,7 @@
     'Творожок глазированный': 40, 'Йогурт питьевой с сахаром': 35,
     'Мюсли с сахаром': 60, 'Кукурузные палочки': 78, 'Хлебцы пшеничные': 70,
     'Сухарики со вкусом': 65, 'Лапша быстрого приготовления': 55,
-    'Картофельное пюре из порошка': 80, 'Мороженое эскимо': 60,
+    'Картофельное пюре': 80, 'Мороженое эскимо': 60,
     // Готовые блюда
     'Яичница': 0, 'Омлет': 0, 'Бутерброд с сыром': 70, 'Бутерброд с колбасой': 70,
     'Хот-дог': 65, 'Гамбургер': 55, 'Чизбургер': 55, 'Шаурма': 55,
@@ -1490,10 +1528,12 @@
   function updateSimBtn() {
     var b = document.getElementById('modelBtn');
     if (b) b.textContent = simOn
-      ? '🧪 Моделирование включена — нажми, чтобы выключить'
-      : '🧪 Моделирование';
+      ? '👁 Прогноз включён — нажми, чтобы скрыть'
+      : '👁 Посмотреть прогноз';
     var box = document.getElementById('simControls');
-    if (box) box.style.display = simOn ? 'flex' : 'none';
+    // ВРЕМЕННО: панель сценария (ХЕ / инсулин / режим) убрана — прогноз
+    // строится от расчётных значений без правки. Вернуть: display = simOn ? 'flex' : 'none'
+    if (box) box.style.display = 'none';
   }
 
   ['simXe', 'simIns', 'simExt'].forEach(function (id) {
@@ -1556,13 +1596,118 @@
 
   // очистка полей «Углеводы в 100 г продукта»
   var calcFromMeal = false; // поля заполнены переносом из «Текущего приёма пищи»
+  var calcPicked = null;    // продукт, выбранный поиском в Мониторе
+  var jPicked = null;       // продукт, выбранный поиском в Журнале
+  var calcBasket = [];      // корзина множественного выбора в Мониторе
+  var jBasket = [];         // корзина множественного выбора в Журнале
+
+  function basketCarbs(b) {
+    return b.reduce(function (s, m) { return s + m.carbs * m.weight / 100; }, 0);
+  }
+
+  function basketWeightedGi(b) {
+    var sum = 0, cw = 0;
+    b.forEach(function (m) {
+      if (m.gi !== undefined && m.gi !== null) {
+        var c = m.carbs * m.weight / 100;
+        sum += m.gi * c; cw += c;
+      }
+    });
+    return cw > 0 ? sum / cw : null;
+  }
+
+  // строки корзины с удалением — общие для Монитора и Журнала
+  function renderBasket(boxId, b, onchange) {
+    var box = document.getElementById(boxId);
+    box.innerHTML = '';
+    b.forEach(function (m, i) {
+      var row = document.createElement('div');
+      row.className = 'meal-item';
+      var left = document.createElement('span');
+      left.textContent = m.name + ', ' + fmt(m.weight) + ' г';
+      var right = document.createElement('span');
+      right.textContent = fmt(m.carbs * m.weight / 100) + ' г';
+      var del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = '✕';
+      del.onclick = function () { b.splice(i, 1); onchange(); };
+      row.appendChild(left); row.appendChild(right); row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+
+  function renderCalcBasket() {
+    renderBasket('calcBasket', calcBasket, function () {
+      renderCalcBasket(); updateMealDup(); recalc();
+    });
+  }
+
+  // ➕ в Мониторе: текущий продукт (из поиска или ручного ввода) — в корзину
+  function addCalcBasket() {
+    var carbs100 = parseNum(document.getElementById('carbs').value);
+    var weight = parseNum(document.getElementById('eatenWeight').value);
+    if (carbs100 === null || weight === null || weight === 0) {
+      alert('Выберите продукт из поиска (или введите углеводы) и укажите вес порции.');
+      return;
+    }
+    calcBasket.push({
+      name: calcPicked ? calcPicked.name : 'Свободный ввод',
+      carbs: carbs100,
+      gi: parseNum(document.getElementById('giInput').value),
+      weight: weight
+    });
+    setVal('carbs', ''); setVal('eatenWeight', ''); setVal('giInput', '');
+    calcPicked = null;
+    calcFromMeal = false;
+    renderCalcBasket();
+    updateMealDup();
+    recalc();
+  }
+
+  function renderJBasket() {
+    renderBasket('jBasket', jBasket, function () {
+      renderJBasket(); renderJAttach();
+    });
+  }
+
+  // ➕ в Журнале: то же — в корзину записи
+  function addJBasket() {
+    var carbs100 = parseNum(getVal('jCarbs'));
+    var weight = parseNum(getVal('jWeight'));
+    if (carbs100 === null || weight === null || weight === 0) {
+      alert('Выберите продукт из поиска (или введите углеводы) и укажите вес порции.');
+      return;
+    }
+    jBasket.push({
+      name: jPicked ? jPicked.name : 'Свободный ввод',
+      carbs: carbs100,
+      gi: parseNum(getVal('jGi')),
+      weight: weight
+    });
+    setVal('jCarbs', ''); setVal('jWeight', ''); setVal('jGi', '');
+    jPicked = null;
+    renderJBasket();
+    renderJAttach();
+  }
 
   function clearCarbs() {
     calcFromMeal = false;
+    calcPicked = null;
     setVal('carbs', '');
     setVal('eatenWeight', '');
     setVal('giInput', '');
+    updateMealDup();
     recalc();
+  }
+
+  // строка «выбрано поиском» — общая для Монитора и Журнала
+  function appendPicked(md, p) {
+    if (!p) return;
+    var d = document.createElement('div');
+    d.className = 'm-total';
+    d.textContent = 'Выбрано: ' + p.name + ' — ' + fmt(p.carbs) + ' г у/в' +
+      (p.gi !== undefined && p.gi !== null ? ' · GI ' + p.gi : '');
+    md.appendChild(d);
   }
 
   function recalc() {
@@ -1574,27 +1719,49 @@
     var insPerXe = insPerXeMeal(new Date()); // коэффициент: первая еда суток — утренний
     var isf = parseNum(document.getElementById('isf').value) || ISF_DEFAULT;
     // Сохранение настроек — в слушателях полей настроек (не при каждом вводе углеводов)
-    var carbs = (carbs100 !== null && weight !== null) ? carbs100 * weight / 100 : null;
+    var freeCarbs = (carbs100 !== null && weight !== null) ? carbs100 * weight / 100 : 0;
+    var basketC = basketCarbs(calcBasket);
+    var carbs = freeCarbs + basketC;
     var xe = '', ins = '', f;
-    if (carbs !== null && perXe > 0) {
+    if (carbs > 0 && perXe > 0) {
+      // средневзвешенный GI: свободный ввод + корзина
+      var giParts = [];
+      if (contextGi !== null && freeCarbs > 0) giParts.push([contextGi, freeCarbs]);
+      var bg = basketWeightedGi(calcBasket);
+      if (bg !== null && basketC > 0) giParts.push([bg, basketC]);
+      var gSum = 0, gW = 0;
+      giParts.forEach(function (p) { gSum += p[0] * p[1]; gW += p[1]; });
+      if (gW > 0) contextGi = gSum / gW;
       var b = carbs / perXe;
       xe = fmt(b);
       ins = fmt(b * insPerXe);
       lastCalc = { xe: b, mealIns: b * insPerXe, grams: carbs, gi: contextGi };
-      f = carbs100 + ' г × ' + fmt(weight) + ' ÷ 100 = ' + fmt(carbs) + ' г;  ' +
+      var fp = [];
+      if (freeCarbs > 0) {
+        fp.push(carbs100 + ' г × ' + fmt(weight) + ' ÷ 100 = ' + fmt(freeCarbs) + ' г');
+      }
+      if (basketC > 0) {
+        fp.push('корзина (' + calcBasket.length + ' прод.): ' + fmt(basketC) + ' г');
+      }
+      f = fp.join(';  ') + ';  ' +
           fmt(carbs) + ' г ÷ ' + perXe + ' = ' + xe + ' ХЕ;  ' +
           xe + ' ХЕ × ' + fmt(insPerXe) + ' = ' + ins + ' ед';
     } else {
-      f = 'Введите углеводы в 100 г и вес, чтобы увидеть расчёт';
+      f = calcBasket.length
+        ? 'В корзине ' + fmt(basketC) + ' г у/в — добавьте ещё или уточните ввод'
+        : 'Введите углеводы в 100 г и вес, чтобы увидеть расчёт';
       lastCalc = null;
+      xe = ''; ins = '';
     }
     document.getElementById('xe').textContent = xe || '—';
     document.getElementById('ins').textContent = ins || '—';
-    document.getElementById('formula').textContent = f;
+    // строка формулы на «Прогнозе» временно убрана — считаем без неё
+    var fEl = document.getElementById('formula');
+    if (fEl) fEl.textContent = f;
     markTile('xe');
     markTile('ins');
     // вход прогноза: съеденные углеводы, GI и рассчитанная доза
-    if (carbs !== null && b * insPerXe > 0) {
+    if (carbs > 0 && b * insPerXe > 0) {
       forecastData = { time: Date.now(), carbs: carbs, gi: contextGi, dose: b * insPerXe };
     } else {
       forecastData = null;
@@ -1826,7 +1993,7 @@
 
   // ================= СПИСОК ПРОДУКТОВ =================
 
-  function productRow(p) {
+  function productRow(p, onPick) {
     var row = document.createElement('div');
     row.className = 'pitem' + (selected && selected.name === p.name ? ' selected' : '');
     var n = document.createElement('span');
@@ -1855,7 +2022,7 @@
       };
       row.appendChild(del);
     }
-    row.onclick = function () { selectProduct(p.name, p.carbs, p.gi); };
+    row.onclick = function () { onPick(p.name, p.carbs, p.gi); };
     return row;
   }
 
@@ -1872,9 +2039,21 @@
   var openCats = load('openCats', {}); // какие группы продуктов раскрыты
 
   function renderList() {
-    var query = document.getElementById('search').value.trim().toLowerCase();
-    var box = document.getElementById('plist');
+    renderListTo('search', 'plist', selectProduct);
+    renderListTo('calcSearch', 'calcPlist', pickCalcProduct);
+    renderListTo('jSearch', 'jPlist', pickJProduct);
+  }
+
+  // один и тот же список продуктов в двух местах: Продукты (выбор в приём)
+  // и Монитор (заполнение полей расчёта). onPick вызывается при клике на продукт
+  function renderListTo(searchId, boxId, onPick) {
+    var searchEl = document.getElementById(searchId);
+    var box = document.getElementById(boxId);
+    if (!searchEl || !box) return;
+    var query = searchEl.value.trim().toLowerCase();
     box.innerHTML = '';
+    // Монитор и Журнал — только строка поиска: список появляется, когда начали печатать
+    if (!query && boxId !== 'plist') return;
     // Группируем подходящие продукты по категориям
     var groups = {};
     allProducts().forEach(function (p) {
@@ -1896,12 +2075,36 @@
       };
       box.appendChild(header);
       if (open) {
-        items.forEach(function (p) { box.appendChild(productRow(p)); });
+        items.forEach(function (p) { box.appendChild(productRow(p, onPick)); });
       }
     });
     if (!box.children.length) {
       box.innerHTML = '<div class="pitem" style="cursor:default;color:#999">Ничего не найдено</div>';
     }
+  }
+
+  // выбор продукта в Мониторе: заполняет поля расчёта (углеводы + ГИ),
+  // вес порции очищается — её вводят под конкретный приём
+  function pickCalcProduct(name, carbs, gi) {
+    setVal('carbs', fmt(carbs));
+    setVal('eatenWeight', '');
+    setVal('giInput', (gi !== undefined && gi !== null) ? fmt(gi) : '');
+    calcPicked = { name: name, carbs: carbs, gi: gi };
+    document.getElementById('calcSearch').value = '';
+    document.getElementById('calcPlist').innerHTML = '';
+    updateMealDup();
+    recalc();
+  }
+
+  // то же в Журнале: поля свободного ввода записи + авто-ХЕ и авто-доза
+  function pickJProduct(name, carbs, gi) {
+    setVal('jCarbs', fmt(carbs));
+    setVal('jWeight', '');
+    setVal('jGi', (gi !== undefined && gi !== null) ? fmt(gi) : '');
+    jPicked = { name: name, carbs: carbs, gi: gi };
+    document.getElementById('jSearch').value = '';
+    document.getElementById('jPlist').innerHTML = '';
+    renderJAttach();
   }
 
   function selectProduct(name, carbs, gi) {
@@ -1958,6 +2161,7 @@
     var md = document.getElementById('mealDup');
     document.getElementById('mealClearBtn').classList.toggle('hidden', !meal.length);
     md.textContent = '';
+    var basketC = basketCarbs(calcBasket);
     if (meal.length) {
       md.style.color = '';
       var total = mealTotalCarbs();
@@ -1968,8 +2172,25 @@
       });
       var tot = document.createElement('div');
       tot.className = 'm-total';
-      tot.textContent = 'Итого: ' + fmt(total) + ' г у/в';
+      tot.textContent = 'Итого: ' + fmt(total + basketC) + ' г у/в';
       md.appendChild(tot);
+      appendPicked(md, calcPicked);
+    } else if (calcBasket.length) {
+      // перенос корзины: каждый добавленный через поиск продукт — строкой
+      md.style.color = '';
+      calcBasket.forEach(function (m, i) {
+        if (i) md.appendChild(document.createElement('br'));
+        md.appendChild(document.createTextNode(
+          m.name + ', ' + fmt(m.weight) + ' г — ' + fmt(m.carbs * m.weight / 100) + ' г у/в'));
+      });
+      var btot = document.createElement('div');
+      btot.className = 'm-total';
+      btot.textContent = 'Итого: ' + fmt(basketC) + ' г у/в';
+      md.appendChild(btot);
+      appendPicked(md, calcPicked);
+    } else if (calcPicked) {
+      md.style.color = '';
+      appendPicked(md, calcPicked);
     } else {
       md.textContent = 'здесь будет список при выборе Продуктов';
       md.style.color = '#8E8E93';
@@ -2477,6 +2698,7 @@
     var md = document.getElementById('jMealDup');
     document.getElementById('jAttachClearBtn').classList.toggle('hidden', !jAttach.length);
     md.textContent = '';
+    var basketC = basketCarbs(jBasket);
     if (jAttach.length) {
       md.style.color = '';
       jAttach.forEach(function (m, i) {
@@ -2486,8 +2708,25 @@
       });
       var tot = document.createElement('div');
       tot.className = 'm-total';
-      tot.textContent = 'Итого: ' + fmt(jAttachCarbs()) + ' г у/в';
+      tot.textContent = 'Итого: ' + fmt(jAttachCarbs() + basketC) + ' г у/в';
       md.appendChild(tot);
+      appendPicked(md, jPicked);
+    } else if (jBasket.length) {
+      // перенос корзины: каждый добавленный через поиск продукт — строкой
+      md.style.color = '';
+      jBasket.forEach(function (m, i) {
+        if (i) md.appendChild(document.createElement('br'));
+        md.appendChild(document.createTextNode(
+          m.name + ', ' + fmt(m.weight) + ' г — ' + fmt(m.carbs * m.weight / 100) + ' г у/в'));
+      });
+      var btot = document.createElement('div');
+      btot.className = 'm-total';
+      btot.textContent = 'Итого: ' + fmt(basketC) + ' г у/в';
+      md.appendChild(btot);
+      appendPicked(md, jPicked);
+    } else if (jPicked) {
+      md.style.color = '';
+      appendPicked(md, jPicked);
     } else {
       md.textContent = 'здесь будет список при выборе Продуктов';
       md.style.color = '#8E8E93';
@@ -2530,7 +2769,8 @@
   function jAutoXe() {
     var perXe = parseNum(getVal('perXe')) || 12;
     var free = jFreeCarbs();
-    var total = jAttachCarbs() + (free ? free.total : 0);
+    var basketC = basketCarbs(jBasket);
+    var total = jAttachCarbs() + basketC + (free ? free.total : 0);
     var has = total > 0;
     document.getElementById('jCarbsClearBtn').classList.toggle('hidden', !free);
     if (has) {
@@ -2548,25 +2788,26 @@
     // рекомендуемый режим — пока не выбран вручную
     if (!jModeManual) {
       var gi = (free && free.gi !== null && free.gi !== undefined) ? free.gi
-             : (jAttach.length ? jAttachGi() : null);
+             : (jBasket.length ? basketWeightedGi(jBasket)
+             : (jAttach.length ? jAttachGi() : null));
       var mode = jSuggestMode(gi);
       if (mode) setVal('jMode', mode);
     }
-    // формула — как в Дневнике
+    // формула в Журнале убрана — текст никуда не пишем
     var f = document.getElementById('jFormula');
-    if (!has) {
-      f.textContent = 'Введите углеводы, чтобы увидеть расчёт';
-      return;
-    }
+    if (!f) return;
     var parts = [];
     if (free) {
       parts.push(fmt(free.carbs100) + ' г × ' + fmt(free.weight) + ' ÷ 100 = ' + fmt(free.total) + ' г');
+    }
+    if (jBasket.length) {
+      parts.push('корзина (' + jBasket.length + ' прод.): ' + fmt(basketC) + ' г');
     }
     if (jAttach.length) {
       parts.push('приём из Продуктов: ' + fmt(jAttachCarbs()) + ' г');
     }
     var xe = total / perXe;
-    f.textContent = parts.join(';  ') + ';  ' +
+    if (f) f.textContent = parts.join(';  ') + ';  ' +
       fmt(total) + ' г ÷ ' + perXe + ' = ' + fmt(xe) + ' ХЕ;  ' +
       fmt(xe) + ' ХЕ × ' + fmt(insPerXe) + ' = ' + fmt(xe * insPerXe) + ' ед (рекомендую)';
   }
@@ -2631,6 +2872,15 @@
         return m.name + ' ' + fmt(m.weight) + ' г';
       }).join('; '));
     }
+    // корзина множественного выбора через поиск
+    jBasket.forEach(function (m) {
+      items.push({ name: m.name, carbs: m.carbs, gi: m.gi, weight: m.weight });
+    });
+    if (jBasket.length) {
+      foodParts.push(jBasket.map(function (m) {
+        return m.name + ' ' + fmt(m.weight) + ' г';
+      }).join('; '));
+    }
     var free = jFreeCarbs();
     if (free) {
       items.push({ name: 'Свободный ввод', carbs: free.carbs100, gi: free.gi, weight: free.weight });
@@ -2678,8 +2928,13 @@
         setVal('jCarbs', ''); setVal('jWeight', ''); setVal('jGi', '');
         setVal('jMode', 'normal');
         jModeManual = false; jInsManual = false;
-        document.getElementById('jFormula').textContent = 'Введите углеводы, чтобы увидеть расчёт';
+        var jf = document.getElementById('jFormula');
+        if (jf) jf.textContent = 'Введите углеводы, чтобы увидеть расчёт';
         jDetachMeal();
+        jBasket = [];      // корзина записи опустошена — продукты ушли в запись
+        renderJBasket();
+        jPicked = null;
+        renderJAttach();
         // вернуть дату/время на «сейчас» для следующей записи
         var now = new Date();
         setVal('jTime', (now.getHours() < 10 ? '0' : '') + now.getHours() + ':' +
@@ -3966,15 +4221,29 @@
 
   // ================= ИНИЦИАЛИЗАЦИЯ =================
   document.getElementById('search').addEventListener('input', renderList);
+  document.getElementById('calcSearch').addEventListener('input', renderList);
+  document.getElementById('jSearch').addEventListener('input', renderList);
+  // выпадающие подсказки поиска закрываются кликом вне строки поиска
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.closest && e.target.closest('.ac-wrap')) return;
+    ['calcPlist', 'jPlist'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.innerHTML = '';
+    });
+  });
   ['giInput'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', function () {
       calcFromMeal = false; // ручная правка — поля больше не «из приёма пищи»
+      if (calcPicked) { calcPicked = null; updateMealDup(); }
       recalc();
     });
   });
   ['carbs', 'eatenWeight'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', function () {
       calcFromMeal = false;
+      // вес не отменяет выбранный продукт (он нужен для корзины),
+      // ручная правка углеводов — отменяет
+      if (id === 'carbs' && calcPicked) { calcPicked = null; updateMealDup(); }
       recalc();
     });
   });
@@ -4052,7 +4321,12 @@
       try { localStorage.setItem('ghToken', getVal('ghToken')); } catch (e) {}
     });
     ['jCarbs', 'jWeight', 'jGi'].forEach(function (id) {
-      document.getElementById(id).addEventListener('input', jAutoXe);
+      document.getElementById(id).addEventListener('input', function () {
+        // вес не отменяет выбранный продукт (он нужен для корзины),
+        // ручная правка углеводов/ГИ — отменяет
+        if (id !== 'jWeight' && jPicked) { jPicked = null; }
+        renderJAttach(); // обновляет зеркало + вызывает jAutoXe
+      });
     });
     // ручной выбор режима — больше не подменять автоматически
     document.getElementById('jMode').addEventListener('change', function () {
