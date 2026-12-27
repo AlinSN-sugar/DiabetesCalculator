@@ -1497,6 +1497,33 @@
     return insPerXeAt(new Date());
   }
 
+  // Правило терапии пользователя: ПЕРВЫЙ приём пищи после сна всегда
+  // покрывается утренним коэффициентом, независимо от часов времени
+  // (проверено 27.12: еда 11:26 покрыта 1.0, а не дневным 0.7).
+  // «Первый приём» = нет записи с ХЕ за текущие сутки (с 05:00) минимум
+  // за 30 мин до этой записи: записи одного приёма (основное + десерт,
+  // минуты друг от друга) считаются одной едой и все получают утренний.
+  // Ночная еда до 05:00 правилом не считается — это ещё «вечер».
+  function isFirstMealOfDay(ms) {
+    var d = new Date(ms);
+    if (d.getHours() < 5) return false;
+    var dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 5, 0, 0).getTime();
+    var earlier = false;
+    (jLastEntries || []).forEach(function (e) {
+      if (earlier || !(e.xe > 0)) return;
+      var t = new Date(e.created_at).getTime();
+      if (!isNaN(t) && t >= dayStart && ms - t > 30 * 60000) earlier = true;
+    });
+    return !earlier;
+  }
+
+  // коэффициент для записи-еды: первая еда суток — утренний, остальное — по времени
+  function insPerXeMeal(d) {
+    return isFirstMealOfDay(d.getTime())
+      ? (parseNum(document.getElementById('insPerXeMorning').value) || 1)
+      : insPerXeAt(d);
+  }
+
   // серый фон плитки результата, если значения нет или оно нулевое
   function markTile(id) {
     var v = document.getElementById(id).textContent;
@@ -1520,7 +1547,7 @@
     var carbs100 = parseNum(document.getElementById('carbs').value);
     var weight = parseNum(document.getElementById('eatenWeight').value);
     var perXe = parseNum(document.getElementById('perXe').value) || 12;
-    var insPerXe = insPerXeNow(); // коэффициент по текущему времени
+    var insPerXe = insPerXeMeal(new Date()); // коэффициент: первая еда суток — утренний
     var isf = parseNum(document.getElementById('isf').value) || ISF_DEFAULT;
     // Сохранение настроек — в слушателях полей настроек (не при каждом вводе углеводов)
     var carbs = (carbs100 !== null && weight !== null) ? carbs100 * weight / 100 : null;
@@ -1940,7 +1967,7 @@
     document.getElementById('mealTotal').style.display = has ? 'flex' : 'none';
     document.getElementById('mealCarbs').textContent = fmt(total) + ' г';
     var perXe = parseNum(document.getElementById('perXe').value) || 12;
-    var insPerXe = insPerXeNow();
+    var insPerXe = insPerXeMeal(new Date());
     var mealText = has
       ? 'Итого: ' + fmt(total / perXe) + ' ХЕ → ' + fmt(total / perXe * insPerXe) + ' ед'
       : 'Список пуст — выберите продукты выше';
@@ -2479,7 +2506,7 @@
       if (!jInsManual) setVal('jIns', '');
     }
     // расчётная доза — в плитку «Инсулин введён», пока поле не заполнено вручную
-    var insPerXe = insPerXeNow();
+    var insPerXe = insPerXeMeal(jIso() ? new Date(jIso()) : new Date());
     if (has && !jInsManual) {
       setVal('jIns', fmt(total / perXe * insPerXe));
     }
@@ -2548,7 +2575,7 @@
     var isf = parseNum(getVal('isf')) || ISF_DEFAULT;
     var target = parseNum(getVal('target'));
     var rec = 0;
-    if (xe > 0) rec += xe * insPerXeAt(new Date(te));
+    if (xe > 0) rec += xe * insPerXeMeal(new Date(te));
     var bg = jSugarAt((journalBgData || []).filter(function (e) { return e.sgv !== undefined; })
       .sort(function (a, b) { return a.date - b.date; }), te);
     if (bg !== null && target !== null && bg > target) rec += (bg - target) / isf;
@@ -3093,7 +3120,7 @@
     }
     function recDose(e) {
       if (e.recIns) return e.recIns;
-      var rec = e.xe > 0 ? e.xe * insPerXeAt(new Date(e.ms)) : 0;
+      var rec = e.xe > 0 ? e.xe * insPerXeMeal(new Date(e.ms)) : 0;
       var s = sugarAt(e.ms);
       if (s !== null && s > target) rec += (s - target) / isf;
       return rec > 0 ? Math.round(rec * 10) / 10 : null;
@@ -3394,8 +3421,9 @@
       if (te > now || te < t0) return;   // только записи в окне графика
       // Отсекаем записи старше 5 часов — их эффект уже нулевой
       if ((now - te) / 3600000 > 5) return;
-      // подъём от еды — по коэффициенту на время записи, снижение — по чувствительности
-      var carbAmp = (t.xe || 0) * isf * insPerXeAt(new Date(te));
+      // подъём от еды — по коэффициенту на время записи (первая еда суток —
+      // утренний, правило пользователя), снижение — по чувствительности
+      var carbAmp = (t.xe || 0) * isf * insPerXeMeal(new Date(te));
       var insAmp = (t.ins || 0) * isf;
       if (!(carbAmp > 0) && !(insAmp > 0)) return;
       var gi = (t.gi !== null && t.gi !== undefined) ? t.gi : recordGi(t);
