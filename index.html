@@ -3557,8 +3557,10 @@
     var dMin = Math.min.apply(null, vals.concat([4]));
     var dMax = Math.max.apply(null, vals.concat([10]));
     var half = Math.max((dMax - dMin) / 2 + 2, 7);
-    // окно центрировано на текущем сахаре, но не срезает факт и прогноз
-    var yLo = Math.max(0, Math.min(mmolLast - half, dMin - 1));
+    // окно центрировано на текущем сахаре, но не срезает факт и прогноз.
+    // Дно шкалы 2.0, а не 0: ниже ~2.2 ммоль достоверных данных нет
+    // (ISO 15197, сенсоры), а мёртвая зона 0–3 сжимает рабочую 4–10
+    var yLo = Math.max(2, Math.min(mmolLast - half, dMin - 1));
     var yHi = Math.max(mmolLast + half, dMax + 1);
     function Y(mmol) { return H - padB - (mmol - yLo) / (yHi - yLo) * (H - padT - padB); }
     // целевые уровни 4 и 10 — как в Дневнике
