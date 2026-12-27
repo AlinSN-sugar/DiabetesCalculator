@@ -1347,6 +1347,30 @@
     return 1 - (1 + u + u * u / 2) * Math.exp(-u);
   }
 
+  // ---- общие функции модели еды (живой прогноз и «Анализ за сутки») ----
+  function absorbedT(t, tau) { return 1 - (1 + t / tau) * Math.exp(-t / tau); }
+  function carbTau(gi, grams) {
+    // Полосы ГИ сдвинуты по эталону Elleri/Hovorka 2013 (измерение с трейсером):
+    // быстрая еда t50≈100 мин, сложная ≈175 мин. Старые 105/165/210 давали
+    // t50 в ~1.6 раза быстрее факта (ночная серия 26–27.12: модель обещала
+    // пол 3.3 при фактическом минимуме 5.06)
+    var D = (gi === null || gi === undefined) ? 260 : (gi >= 70 ? 170 : (gi >= 56 ? 260 : 290));
+    if (grams > 0) D *= Math.sqrt(Math.min(Math.max(grams, 10), 240) / 60);
+    return Math.min(Math.max(D / 3, 25), 110); // полураспад всасывания 25–110 мин
+  }
+  // ГИ записи — из сценария/калькулятора либо средневзвешенный по пунктам приёма пищи
+  function recordGi(t) {
+    var wSum = 0, cSum = 0;
+    (t.items || []).forEach(function (it) {
+      var g = parseNum(it.carbs), w = parseNum(it.weight), gi = parseNum(it.gi);
+      if (g !== null && w !== null && gi !== null && g * w > 0) {
+        wSum += g * w / 100 * gi;
+        cSum += g * w / 100;
+      }
+    });
+    return cSum > 0 ? wSum / cSum : null;
+  }
+
   // Наклон сахара по последним показаниям, ммоль/мин (для инерции прогноза).
   // Сравнивается последняя точка с точкой ~15 минутами раньше.
   function bgTrendPerMin(pts) {
@@ -3115,7 +3139,8 @@
       .map(function (e) { return { t: e.date, v: e.sgv / MGDL_PER_MMOL }; });
     var entries = (jLastEntries || []).map(function (e) {
       return { ms: new Date(e.created_at).getTime(), xe: e.xe || 0, ins: e.ins || 0,
-               recIns: e.recIns || null, mode: e.mode || '', note: e.note || '' };
+               recIns: e.recIns || null, mode: e.mode || '', note: e.note || '',
+               gi: e.gi, grams: e.grams, items: e.items || [] };
     }).filter(function (e) { return e.ms >= t0 && e.ms <= now; })
       .sort(function (a, b) { return a.ms - b.ms; });
     function sugarAt(ms) {
@@ -3219,14 +3244,34 @@
       if (entries.length) {
         var first = entries[0].ms;
         var sBase = sugarAt(first - 2 * 60000); if (sBase === null) sBase = pts[0].v;
-        var gDia = 0.995, expPts = [];
+        // «Ожидание» — та же модель, что и живой прогноз: полосы Ги + двухфазное
+        // всасывание (70% на GI-тау, 30% хвост ×4) и insulinAction с шапкой по
+        // DIA. Ретро-реконструкция от сахара перед первой записью суток.
+        var gDia = insulinAction((parseNum(getVal('pumpDia')) || 4.5) * 60);
+        var perXeV = parseNum(getVal('perXe')) || 12;
+        var eff = entries.map(function (e) {
+          var parts = [];
+          if (e.xe > 0) {
+            var amp = e.xe * isf * insPerXeMeal(new Date(e.ms));
+            var gi = (e.gi !== null && e.gi !== undefined) ? e.gi : recordGi(e);
+            var grams = (e.grams > 0) ? e.grams : e.xe * perXeV;
+            var tauC = carbTau(gi, grams);
+            parts.push({ amp: amp * 0.70, tau: tauC });
+            parts.push({ amp: amp * 0.30, tau: tauC * 4 });
+          }
+          if (e.ins > 0) parts.push({ insAmp: e.ins * isf });
+          return { ms: e.ms, parts: parts };
+        });
+        var expPts = [];
         for (var m = first; m <= now; m += 10 * 60000) {
           var bgv = sBase;
-          entries.forEach(function (e) {
-            var dt = (m - e.ms) / 60000;
+          eff.forEach(function (r) {
+            var dt = (m - r.ms) / 60000;
             if (dt <= 0) return;
-            if (e.xe > 0) bgv += e.xe * isf * insPerXeAt(new Date(e.ms)) * (1 - (1 + dt / 55) * Math.exp(-dt / 55));
-            if (e.ins > 0) { var u = dt / 50; bgv -= e.ins * isf * (1 - (1 + u + u * u / 2) * Math.exp(-u)) / gDia; }
+            r.parts.forEach(function (p) {
+              if (p.amp) bgv += p.amp * absorbedT(dt, p.tau);
+              else bgv -= p.insAmp * Math.min(insulinAction(dt), gDia) / gDia;
+            });
           });
           expPts.push(SX(m) + ',' + SY(Math.min(35, Math.max(1, bgv))));
         }
@@ -3237,9 +3282,9 @@
         var sy = sugarAt(e.ms); if (sy === null) return;
         s.push("<circle cx='" + SX(e.ms) + "' cy='" + SY(sy) + "' r='3.5' fill='" + (e.xe > 0 ? '#5856D6' : '#007AFF') + "'/>");
       });
-      chart = '<h2>График (24 ч): факт, ожидание по коэффициентам, пики</h2>' +
+      chart = '<h2>График (24 ч): факт, ожидание по модели, пики</h2>' +
         "<svg style='width:100%;height:auto' viewBox='0 0 740 300'>" + s.join('') + '</svg>' +
-        "<div class='sub'>🟠 сахар · – – ожидание по коэффициентам из записей журнала · 🔴 пики · 🔵 подкол · 🟣 подкол с едой</div>";
+        "<div class='sub'>🟠 сахар · – – ожидание по модели прогноза (полосы ГИ, хвост 30%, первая еда — утро) из записей журнала · 🔴 пики · 🔵 подкол · 🟣 подкол с едой</div>";
     }
     var dayDate = new Date(now).toLocaleDateString('ru-RU');
     var genDate = new Date().toLocaleString('ru-RU');
@@ -3401,28 +3446,7 @@
     // базовая длительность всасывания D по ГИ (105 быстрые / 165 средние / 210 медленные,
     // как в прогнозе калькулятора), масштабируется с размером порции:
     // большая еда физически не может всосаться с той же скоростью, что маленькая.
-    function absorbedT(t, tau) { return 1 - (1 + t / tau) * Math.exp(-t / tau); }
-    function carbTau(gi, grams) {
-      // Полосы ГИ сдвинуты по эталону Elleri/Hovorka 2013 (измерение с трейсером):
-      // быстрая еда t50≈100 мин, сложная ≈175 мин. Старые 105/165/210 давали
-      // t50 в ~1.6 раза быстрее факта (ночная серия 26–27.12: модель обещала
-      // пол 3.3 при фактическом минимуме 5.06)
-      var D = (gi === null || gi === undefined) ? 260 : (gi >= 70 ? 170 : (gi >= 56 ? 260 : 290));
-      if (grams > 0) D *= Math.sqrt(Math.min(Math.max(grams, 10), 240) / 60);
-      return Math.min(Math.max(D / 3, 25), 110); // полураспад всасывания 25–110 мин
-    }
-    // ГИ записи — из сценария/калькулятора либо средневзвешенный по пунктам приёма пищи
-    function recordGi(t) {
-      var wSum = 0, cSum = 0;
-      (t.items || []).forEach(function (it) {
-        var g = parseNum(it.carbs), w = parseNum(it.weight), gi = parseNum(it.gi);
-        if (g !== null && w !== null && gi !== null && g * w > 0) {
-          wSum += g * w / 100 * gi;
-          cSum += g * w / 100;
-        }
-      });
-      return cSum > 0 ? wSum / cSum : null;
-    }
+    // (absorbedT/carbTau/recordGi — общие с «Анализом за сутки», см. insulinAction)
     var gDia = insulinAction((parseNum(getVal('pumpDia')) || 4.5) * 60);
     var mmolLast = pts[pts.length - 1].sgv / MGDL_PER_MMOL;
     var acting = [];
