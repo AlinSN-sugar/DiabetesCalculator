@@ -1739,9 +1739,20 @@
       savePumpSettings();
       updateSetNote();
       // дата смены живёт в журнале: событие уходит в общий журнал и после
-      // синхронизации подтверждается на всех устройствах. Катетер больше
-      // не перезаписывает дату иглы — они меняются независимо.
+      // синхронизации подтверждается на всех устройствах.
       jCareRecord(id === 'pumpSet' ? 'catheter' : 'needle', getVal(id));
+      // игла идёт В КОМПЛЕКТЕ с катетером (правило пользователя): смена
+      // катетера всегда обновляет и дату иглы + пишет событие в журнал.
+      // Обратное неверно: отдельная смена иглы (3 дн.) катетер не трогает.
+      if (id === 'pumpSet' && getVal(id)) {
+        var nd = document.getElementById('pumpNeedle');
+        if (nd && nd.value !== getVal(id)) {
+          nd.value = getVal(id);
+          savePumpSettings();
+          jCareRecord('needle', getVal(id), '', 'в комплекте с катетером');
+          updateSetNote();
+        }
+      }
     });
   });
 
@@ -2688,7 +2699,7 @@
       });
   }
 
-  function jCareRecord(type, dateStr, timeStr) {
+  function jCareRecord(type, dateStr, timeStr, note) {
     if (!dateStr || !J_EVENT_LABELS[type]) return;
     var key = dateStr + ' ' + (timeStr || '');
     // дубли по журналу: если последнее событие этого типа уже с такой датой —
@@ -2727,7 +2738,7 @@
       created_at: dt.toISOString(),
       type: type,
       xe: null, ins: null, mode: null, items: [],
-      note: ''
+      note: note || ''
     };
     jPushEvent(entry).then(function () { loadJournal(); });
   }
@@ -2876,7 +2887,8 @@
       return '<div class="j-entry">' +
               '<span class="j-time">' + p(d.getHours()) + ':' + p(d.getMinutes()) + '</span>' +
               (t.type && J_EVENT_LABELS[t.type]
-                ? '<span class="j-event">' + J_EVENT_LABELS[t.type] + '</span>'
+                ? '<span class="j-event">' + J_EVENT_LABELS[t.type] + '</span>' +
+                  (t.note ? '<span class="j-note">' + t.note + '</span>' : '')
                 : jBadge(t.xe, 'ХЕ', 'j-carb') +
                   jBadge(t.ins, 'ед', 'j-ins') +
                   (t.recIns ? '<span class="j-rec">реком. ' + fmt(t.recIns) + '</span>' : '') +
@@ -3972,9 +3984,10 @@
       localStorage.setItem('setVer', String(SETTINGS_VER));
     }
   } catch (e) { /* нет доступа к localStorage */ }
-  // Даты смены катетера/иглы больше не «подтягиваются» друг к другу и не
-  // правятся молча при старте: источник — журнал (updateCareDates после
-  // загрузки). Игла и катетер меняются независимо.
+  // Даты смены катетера/иглы больше не правятся молча при старте: источник —
+  // журнал (updateCareDates после загрузки). Связь только одна: смена
+  // катетера ОБНОВЛЯЕТ дату иглы (игла в комплекте, правило пользователя);
+  // отдельная смена иглы катетер не трогает.
   updateSetNote();
   updateSensorNote();
   applySetFolds(); // применяем сохранённое сворачивание карточек настроек
