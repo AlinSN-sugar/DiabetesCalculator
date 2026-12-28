@@ -504,6 +504,11 @@
     font-size: 13px; font-weight: 700; cursor: pointer;
   }
   .j-save:active { background: #e2e2e7; }
+  /* чекбоксы факторов (жирная еда, нагрузка, стресс) — компактная строка
+     мелким шрифтом, данные для калибровки модели */
+  .fact-row { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: #3a3a3c; margin: 2px 2px 0; align-items: center; }
+  .fact-row label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; white-space: nowrap; }
+  .fact-row input { accent-color: #34C759; margin: 0; }
   /* поля Дата/Время в Журнале — пониже стандартных */
   #jDate, #jTime { padding: 5px 10px; font-size: 15px; }
   .j-day { font-size: 12px; font-weight: 700; color: #8E8E93; margin: 10px 2px 4px; text-transform: capitalize; cursor: pointer; user-select: none; display: flex; align-items: center; gap: 5px; }
@@ -578,6 +583,11 @@
       </div>
       <div class="plist" id="calcPlist"></div>
       <div id="calcBasket"></div>
+      <div class="fact-row">
+        <label><input type="checkbox" id="fatCalc"><span>🍟 жирная</span></label>
+        <label><input type="checkbox" id="calcAct"><span>🏃 нагрузка</span></label>
+        <label><input type="checkbox" id="calcStress"><span>😰 стресс/болею</span></label>
+      </div>
       <div class="meal-dup" id="mealDup">здесь будет список при выборе Продуктов</div>
     </div>
 
@@ -703,6 +713,13 @@
           <label>Время</label>
           <input id="jTime" type="time">
         </div>
+      </div>
+      <!-- факторы записи (этап 1 — только сбор для калибровки модели);
+           жирная еда вдобавок растягивает всасывание на графике -->
+      <div class="fact-row">
+        <label><input type="checkbox" id="jFat"><span>🍟 жирная</span></label>
+        <label><input type="checkbox" id="jAct"><span>🏃 нагрузка</span></label>
+        <label><input type="checkbox" id="jStress"><span>😰 стресс/болею</span></label>
       </div>
     </div>
 
@@ -1355,6 +1372,10 @@
 
   function setDoseHint() {
     var h = document.getElementById('doseHint');
+    if (!h) return;
+    var fatCalc = document.getElementById('fatCalc');
+    var fatTail = (fatCalc && fatCalc.checked && contextGi !== null && contextGi !== undefined)
+      ? ' · 🍟 жирная еда: волна длиннее — подумай о растянутом болюсе' : '';
     if (contextGi === null || contextGi === undefined) {
       h.classList.add('hidden');
       return;
@@ -1362,15 +1383,15 @@
     var gi = Math.round(contextGi);
     if (gi >= 70) {
       h.textContent = '⚡ Быстрые углеводы (GI ' + gi + ') — режим: стандартный болюс, ' +
-        'ввести за 15–20 минут до еды';
+        'ввести за 15–20 минут до еды' + fatTail;
       h.className = 'gi-hint gi-fast';
     } else if (gi >= 56) {
       h.textContent = 'Средние углеводы (GI ' + gi + ') — режим: стандартный болюс, ' +
-        'ввести в начале еды';
+        'ввести в начале еды' + fatTail;
       h.className = 'gi-hint gi-mid';
     } else {
       h.textContent = 'Медленные углеводы (GI ' + gi + ') — режим: растянутый или ' +
-        'многоволновый болюс';
+        'многоволновый болюс' + fatTail;
       h.className = 'gi-hint gi-slow';
     }
   }
@@ -1696,6 +1717,11 @@
     setVal('carbs', '');
     setVal('eatenWeight', '');
     setVal('giInput', '');
+    // флаги факторов — на один приём
+    ['fatCalc', 'calcAct', 'calcStress'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = false;
+    });
     updateMealDup();
     recalc();
   }
@@ -1760,9 +1786,11 @@
     if (fEl) fEl.textContent = f;
     markTile('xe');
     markTile('ins');
-    // вход прогноза: съеденные углеводы, GI и рассчитанная доза
+    // вход прогноза: съеденные углеводы, GI, рассчитанная доза и флаг жирной еды
+    var fatCalc = document.getElementById('fatCalc');
     if (carbs > 0 && b * insPerXe > 0) {
-      forecastData = { time: Date.now(), carbs: carbs, gi: contextGi, dose: b * insPerXe };
+      forecastData = { time: Date.now(), carbs: carbs, gi: contextGi, dose: b * insPerXe,
+                       fat: !!(fatCalc && fatCalc.checked) };
     } else {
       forecastData = null;
     }
@@ -2267,6 +2295,12 @@
       setVal('giInput', '');
       contextGi = null;
     }
+    var fatCalc = document.getElementById('fatCalc');
+    if (fatCalc) fatCalc.checked = false; // флаг жирной еды — на один приём
+    ['calcAct', 'calcStress'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.checked = false;
+    });
     renderMeal();
     recalc(); // обновить плитки и видимость корзины полей калькулятора
   }
@@ -2352,11 +2386,19 @@
     // длительность усвоения углеводов по GI; двухкомпонентная модель:
     // 70% на GI-тау + 30% медленный хвост тау ×4 (как в прогнозе Журнала).
     // Полосы ГИ: 170/260/290 — по эталону Elleri/Hovorka 2013
+    // Жирная/белковая еда (флаг 🍟): замедление опорожнения желудка сдвигает
+    // волну вправо — трёхфазное всасывание 65% на GI-тау + 20% хвост ×4 +
+    // 15% длинный хвост ×8 (пик хвоста на 3–5 ч). Числа стартовые —
+    // калибруются по срезам с флагом.
     var gi = forecastData.gi;
+    var fat = !!forecastData.fat;
     var D = (gi === undefined || gi === null) ? 260 : (gi >= 70 ? 170 : (gi >= 56 ? 260 : 290));
     var tauC = D / 3; // минуты
-    function absorbed(t) { return 0.70 * (1 - (1 + t / tauC) * Math.exp(-t / tauC)) +
-                                 0.30 * (1 - (1 + t / (tauC * 4)) * Math.exp(-t / (tauC * 4))); }
+    function ph(t, tau) { return 1 - (1 + t / tau) * Math.exp(-t / tau); }
+    function absorbed(t) {
+      return fat ? 0.65 * ph(t, tauC) + 0.20 * ph(t, tauC * 4) + 0.15 * ph(t, tauC * 8)
+                 : 0.70 * ph(t, tauC) + 0.30 * ph(t, tauC * 4);
+    }
     // нормировка: к концу DIA помпы инсулин полностью отработал
     var gDia = insulinAction((parseNum(getVal('pumpDia')) || 4.5) * 60);
     function insulin(t) { return insulinAction(t) / gDia; }
@@ -2912,6 +2954,11 @@
       var quickGi = parseNum(getVal('jGi'));
       if (quickGi !== null && quickGi >= 0 && quickGi <= 100) entry.gi = quickGi;
     }
+    // факторы записи (для калибровки модели): сохраняем только включённые
+    [['fat', 'jFat'], ['act', 'jAct'], ['stress', 'jStress']].forEach(function (p) {
+      var el = document.getElementById(p[1]);
+      if (el && el.checked) entry[p[0]] = true;
+    });
     var btn = document.querySelector('.j-save');
     btn.disabled = true; btn.textContent = 'записываю…';
     ghLoad()
@@ -2928,6 +2975,11 @@
         setVal('jCarbs', ''); setVal('jWeight', ''); setVal('jGi', '');
         setVal('jMode', 'normal');
         jModeManual = false; jInsManual = false;
+        // чекбоксы факторов — на одну запись
+        ['jFat', 'jAct', 'jStress'].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) el.checked = false;
+        });
         var jf = document.getElementById('jFormula');
         if (jf) jf.textContent = 'Введите углеводы, чтобы увидеть расчёт';
         jDetachMeal();
@@ -3511,8 +3563,15 @@
             var gi = (e.gi !== null && e.gi !== undefined) ? e.gi : recordGi(e);
             var grams = (e.grams > 0) ? e.grams : e.xe * perXeV;
             var tauC = carbTau(gi, grams);
-            parts.push({ amp: amp * 0.70, tau: tauC });
-            parts.push({ amp: amp * 0.30, tau: tauC * 4 });
+            // флаг «жирная еда» — та же трёхфазная растяжка, что в живом прогнозе
+            if (e.fat) {
+              parts.push({ amp: amp * 0.65, tau: tauC });
+              parts.push({ amp: amp * 0.20, tau: tauC * 4 });
+              parts.push({ amp: amp * 0.15, tau: tauC * 8 });
+            } else {
+              parts.push({ amp: amp * 0.70, tau: tauC });
+              parts.push({ amp: amp * 0.30, tau: tauC * 4 });
+            }
           }
           if (e.ins > 0) parts.push({ insAmp: e.ins * isf });
           return { ms: e.ms, parts: parts };
@@ -3722,11 +3781,19 @@
       // Двухкомпонентное всасывание: ~70% углеводов — на GI-тау (быстрая фаза),
       // ~30% — медленный хвост с тау ×4 (жиры/белки/сложные у/в дают растянутую
       // волну). Ночная серия 26–27.12 показала живой хвост 10+ ч: старые 25%/×3
-      // рано «отпускали» топливо и модель спадала раньше факта на +2…+4 ммоль
+      // рано «отпускали» топливо и модель спадала раньше факта на +2…+4 ммоль.
+      // Флаг «жирная еда» (t.fat) сдвигает волну вправо — три фазы:
+      // 65% на GI-тау + 20% хвост ×4 + 15% длинный хвост ×8 (пик на 3–5 ч)
       if (carbAmp > 0) {
         var tauC = carbTau(gi, grams);
-        acting.push({ te: te, carb: carbAmp * 0.70, tau: tauC });
-        acting.push({ te: te, carb: carbAmp * 0.30, tau: tauC * 4 });
+        if (t.fat) {
+          acting.push({ te: te, carb: carbAmp * 0.65, tau: tauC });
+          acting.push({ te: te, carb: carbAmp * 0.20, tau: tauC * 4 });
+          acting.push({ te: te, carb: carbAmp * 0.15, tau: tauC * 8 });
+        } else {
+          acting.push({ te: te, carb: carbAmp * 0.70, tau: tauC });
+          acting.push({ te: te, carb: carbAmp * 0.30, tau: tauC * 4 });
+        }
       }
       // Режим введения болюса (в моделировании): «растянутый» — вся доза равномерной
       // волной за extMin минут, «комбинир.» — половина сейчас, половина волной.
@@ -4247,6 +4314,9 @@
       recalc();
     });
   });
+  // флаг «жирная/белковая еда» — перестраивает прогноз (хвост всасывания длиннее)
+  var fatCalcEl = document.getElementById('fatCalc');
+  if (fatCalcEl) fatCalcEl.addEventListener('change', function () { recalc(); });
   ['perXe', 'isf', 'target', 'insPerXeMorning', 'insPerXeDay', 'insPerXeEvening',
    'hypoWarn', 'hypoCrit', 'trendWarn'].forEach(function (id) {
     document.getElementById(id).addEventListener('input', function () {
