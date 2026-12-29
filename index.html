@@ -393,6 +393,8 @@
   .bg-forecast { stroke: #FF3B30; stroke-width: 1.6; stroke-dasharray: 5 4; fill: none; stroke-opacity: .85; }
   .bg-fc-peak { fill: #FF3B30; }
   .bg-fc-peak-line { stroke: #FF3B30; stroke-width: 1; stroke-dasharray: 2 3; stroke-opacity: .55; }
+  .bg-fc-alt { stroke: #AF52DE; stroke-width: 1; fill: none; stroke-opacity: .7; }
+  .bg-fc-alt-edge { stroke: #AF52DE; stroke-width: 0.7; fill: none; stroke-opacity: .55; stroke-dasharray: 2 3; }
   .bg-now-line { stroke: #007AFF; stroke-width: 1; stroke-dasharray: 4 3; stroke-opacity: .45; }
   .bg-fc-peak-txt { fill: #FF3B30; font-size: 10px; font-weight: 700; }
   .bg-fc-trough { fill: #007AFF; }
@@ -558,6 +560,7 @@
       <div class="card-title bg-title">🩸 <span class="bg-title-val" id="bgTitleVal">—</span> <span class="bg-trend" id="bgTrend"></span><span class="bg-time" id="bgNote"></span><button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button></div>
       <svg id="bgChart" class="bg-chart hidden"></svg>
     </div>
+    <div class="note hidden" id="altLegend" style="margin:6px 2px 0">🟣 beta прогноз (по отклонениям) · непоглощённые ХЕ дозируют будущий подъём · пунктирные границы — вероятная ошибка, растёт с горизонтом (±1,1 ммоль на 30 мин … ±3,9 на 3 ч)</div>
     <button id="modelBtn" onclick="runScenario()"
       style="width:calc(100% - 4px);padding:8px;margin:6px 2px 0;border:1.5px solid #333;border-radius:8px;background:#f2f2f7;cursor:pointer;font-size:13px;color:#333;">👁 Посмотреть прогноз</button>
 
@@ -650,7 +653,7 @@
       <div class="card-title bg-title">🩸 <span class="bg-title-val" id="jBgTitleVal">—</span> <span class="bg-trend" id="jBgTrend"></span><span class="bg-time" id="jBgNote"></span><button class="bg-refresh" onclick="jRefresh()" title="Обновить">🔄</button></div>
       <svg id="jChart" class="bg-chart hidden"></svg>
     </div>
-    <div class="note" style="margin:8px 2px 0">🟠 приём пищи · 🔵 инсулин · <span style="color:#FF3B30">– –</span> прогноз</div>
+    <div class="note" style="margin:8px 2px 0">🟠 приём пищи · 🔵 инсулин · <span style="color:#FF3B30">– –</span> прогноз · <span style="color:#AF52DE">—</span> beta прогноз</div>
 
     <!-- форма новой записи: порядок карточек как в Дневнике -->
     <div class="card green">
@@ -3693,6 +3696,43 @@
     } catch (e) { }
   }
 
+  // ===== Прогноз-2: параллельная ветка по отклонениям (этап 1) =====
+  // Подход OpenAPS/oref0 (документация openaps.readthedocs.io, проверена
+  // 29.12.2026): еда не задаётся априорной кривой — она видна как ОТКЛОНЕНИЕ
+  // факта от модельного эффекта еды/инсулина; отклонение затухает до нуля,
+  // объявленные ХЕ служат пределом суммарного подъёма, а не формой кривой.
+  function jFcLoadAlt() {
+    try { return JSON.parse(localStorage.getItem('jFcAlt') || 'null'); }
+    catch (e) { return null; }
+  }
+  function jFcAltCommit(altPts, now, meta) {
+    try {
+      var rec = {
+        ts: now,
+        pts: altPts.map(function (p) {
+          return [p.t, Math.round(Math.min(Math.max(p.mmol, 3.3), 35) * 100) / 100];
+        })
+      };
+      if (meta) { rec.w = meta.w; rec.ztMin = meta.ztMin; }
+      localStorage.setItem('jFcAlt', JSON.stringify(rec));
+    } catch (e) { }
+  }
+  // Полоса достоверности: измеренный MAE «факт − прогноз» по 86 срезам
+  // bg-obs.json (26–29.12) ТЕКУЩЕЙ модели; для ветки-2 — консервативная
+  // оценка, пока не накопится своя статистика (пересчитывается по мере сбора)
+  var ALT_MAE = [[0, 0.5], [30, 1.14], [60, 1.99], [90, 2.61], [120, 2.91],
+                 [150, 3.8], [180, 3.89], [210, 3.72], [240, 3.41], [270, 3.41]];
+  function altBandMae(mins) {
+    if (mins <= 0) return ALT_MAE[0][1];
+    for (var i = 1; i < ALT_MAE.length; i++) {
+      if (mins <= ALT_MAE[i][0]) {
+        var a = ALT_MAE[i - 1], b = ALT_MAE[i];
+        return a[1] + (b[1] - a[1]) * (mins - a[0]) / (b[0] - a[0]);
+      }
+    }
+    return ALT_MAE[ALT_MAE.length - 1][1];
+  }
+
   // объединение следов: файл главнее (его точки остаются), локальные занимают
   // пробелы; хранится сутки
   function jFcMerge(remote, local) {
@@ -3929,6 +3969,89 @@
       }
       forecasts.push(fc);
       if (!virtualEntries || !virtualEntries.length) jFcCommit(fc, now); // прошедшая часть прежнего прогноза уходит в след; сценарий — мимо следа
+
+      // ---- прогноз-2: ветка по отклонениям (этап 1, oref0-подход) ----
+      // отклонение = фактΔ − модельΔ на каждом интервале сенсора (последние
+      // 75 мин). Затухание отклонения до нуля: 60 мин; если отклонения ещё
+      // растут — «пик принят сейчас», затухание за 180 мин (правило UAM oref0:
+      // скорость снижения = 1/3 скорости роста). Объявленные ХЕ — только
+      // предел суммарного подъёма (предел ставится, только если ХЕ объявлены).
+      if (!virtualEntries || !virtualEntries.length) {
+        var altRateFn = function (tAbs) { // модельная скорость, ммоль/мин
+          var slope = 0;
+          allActive.forEach(function (a) {
+            var an = (tAbs - a.te) / 60000;
+            if (a.carb > 0 && an > 0) slope += a.carb * (an / (a.tau * a.tau)) * Math.exp(-an / a.tau);
+            if (a.ins > 0 && an > 0 && an <= (parseNum(getVal('pumpDia')) || 4.5) * 60) {
+              var uA = 2 * an / (parseNum(getVal('pumpPeak')) || 100);
+              slope -= a.ins * (uA * uA * Math.exp(-uA)) / (parseNum(getVal('pumpPeak')) || 100) / gDia;
+            }
+          });
+          return slope;
+        };
+        var aDevs = [];
+        for (var ai = 1; ai < pts.length; ai++) {
+          var aDtMs = pts[ai].date - pts[ai - 1].date;
+          if (aDtMs <= 0 || aDtMs > 15 * 60000) continue;
+          if (now - pts[ai].date > 75 * 60000) continue;
+          var aDF = (pts[ai].sgv - pts[ai - 1].sgv) / MGDL_PER_MMOL;
+          var aDM = altRateFn(pts[ai].date) * (aDtMs / 60000);
+          aDevs.push({ dev: aDF - aDM, perMin: (aDF - aDM) / (aDtMs / 60000) });
+        }
+        if (aDevs.length >= 3) {
+          var nD = aDevs.length;
+          // текущее отклонение — взвешенное по трём последним (сенсор шумит)
+          var aPerMin = aDevs[nD - 1].perMin * 0.5 + aDevs[nD - 2].perMin * 0.3 + aDevs[nD - 3].perMin * 0.2;
+          var aAvg3 = (aDevs[nD - 1].dev + aDevs[nD - 2].dev + aDevs[nD - 3].dev) / 3;
+          var aAvgPrev = nD >= 6 ? (aDevs[nD - 4].dev + aDevs[nD - 5].dev + aDevs[nD - 6].dev) / 3 : aAvg3;
+          var aRising = aAvg3 > aAvgPrev + 0.05; // отклонения ещё растут?
+          var aDecay = aRising ? 180 : 60;
+          aPerMin = Math.max(-0.2, Math.min(0.2, aPerMin)); // предел скорости — как у основного тренда
+          // предел подъёма: непоглощённая часть объявленных углеводов
+          var aCap = 0, aCarbAll = 0;
+          allActive.forEach(function (a) {
+            var an = (now - a.te) / 60000;
+            if (a.carb > 0 && an > 0) {
+              aCap += a.carb * (1 - absorbedT(an, a.tau));
+              aCarbAll += a.carb;
+            }
+          });
+          // ---- этап 2: смешивание с «худшим случаем» (ZT из oref0) ----
+          // Худший случай: всасывание еды резко прекратилось — будущий прирост
+          // углеводов равен нулю, работает только инсулин (отклонения в ZT не
+          // входят — так oref0 считает консервативную границу).
+          // Доля ещё не всосавшихся ХЕ w задаёт вес оптимистичной ветки:
+          //   w = 1 — углеводы не объявлены или только что съедены (оптимизм),
+          //   w → 0 — еда почти вся всосалась (только инсулин, осторожно).
+          // Линейное смешивание по w применено к будущему приросту углеводов;
+          // наблюдаемое отклонение сохраняется полностью — оно измерено, а не
+          // предписано моделью.
+          var aW = (aCarbAll > 0) ? Math.max(0, Math.min(1, aCap / aCarbAll)) : 1;
+          var aPts = [], aZtMin = null;
+          for (var am = 0; am <= J_FC_HOURS * 60; am += 10) {
+            var aCum = aPerMin * Math.min(am, aDecay);
+            if (aCum > aCap) aCum = aCap; // ХЕ ограничивают только «плюс»
+            var aCarbF = 0, aInsF = 0;
+            allActive.forEach(function (a) {
+              var an = (now - a.te) / 60000;
+              var dt = an + am;
+              if (dt <= an) return;
+              if (a.carb > 0) aCarbF += a.carb * (absorbedT(dt, a.tau) - absorbedT(an, a.tau));
+              if (a.ins > 0) {
+                var fNow = an > 0 ? Math.min(insulinAction(an), gDia) / gDia : 0;
+                var fFut = dt > 0 ? Math.min(insulinAction(dt), gDia) / gDia : 0;
+                aInsF += a.ins * (fFut - fNow);
+              }
+            });
+            var aBg = mmolLast + aCum + aW * aCarbF - aInsF;
+            aPts.push({ t: now + am * 60000, mmol: aBg });
+            // минимум худшего случая (без еды и отклонений) — для hypо-оценки
+            var aZt = mmolLast - aInsF;
+            if (aZtMin === null || aZt < aZtMin) aZtMin = aZt;
+          }
+          jFcAltCommit(aPts, now, { w: Math.round(aW * 100) / 100, ztMin: Math.round(aZtMin * 100) / 100 });
+        }
+      }
     }
     // след: замороженная прошедшая часть прогнозной линии
     var fcTrail = jFcLoadTrail();
@@ -3940,6 +4063,8 @@
     var vals = pts.map(function (e) { return e.sgv / MGDL_PER_MMOL; });
     forecasts.forEach(function (c) { c.forEach(function (p) { vals.push(p.mmol); }); });
     fcTrail.forEach(function (p) { if (p[0] >= t0 && p[0] <= now) vals.push(p[1]); });
+    var altScale = jFcLoadAlt();
+    if (altScale && altScale.pts) altScale.pts.forEach(function (p) { if (p[0] >= now) vals.push(p[1]); });
     var dMin = Math.min.apply(null, vals.concat([4]));
     var dMax = Math.max.apply(null, vals.concat([10]));
     var half = Math.max((dMax - dMin) / 2 + 2, 7);
@@ -4096,6 +4221,53 @@
         });
       }
     });
+    // прогноз-2 (опытная ветка по отклонениям) — фиолетовая линия и полоса
+    // вероятной ошибки ±MAE(горизонт), растущей с горизонтом; свежесть — час
+    var altDraw = jFcLoadAlt();
+    if (altDraw && altDraw.pts && altDraw.pts.length > 1 && now - altDraw.ts <= 60 * 60000) {
+      var aSeg = [[now, mmolLast]];
+      altDraw.pts.forEach(function (p) { if (p[0] > now) aSeg.push(p); });
+      if (aSeg.length > 1) {
+        var upA = [], loA = [];
+        aSeg.forEach(function (p) {
+          var bA = altBandMae((p[0] - now) / 60000);
+          upA.push(X(p[0]).toFixed(1) + ',' + Y(Math.min(p[1] + bA, yHi)).toFixed(1));
+          loA.push(X(p[0]).toFixed(1) + ',' + Y(Math.max(p[1] - bA, yLo)).toFixed(1));
+        });
+        // границы зоны вероятной ошибки — тонкий пунктир, без заливки
+        svg.appendChild(bgChartEl('polyline', {
+          points: upA.join(' '), 'class': 'bg-fc-alt-edge'
+        }));
+        svg.appendChild(bgChartEl('polyline', {
+          points: loA.reverse().join(' '), 'class': 'bg-fc-alt-edge'
+        }));
+        svg.appendChild(bgChartEl('polyline', {
+          points: aSeg.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' '),
+          'class': 'bg-fc-alt'
+        }));
+        var lgA = document.getElementById('altLegend');
+        if (lgA) lgA.classList.remove('hidden');
+      }
+    }
+    // мини-легенда в углу графика: какая линия есть какая (концы линий у правого
+    // края могут сходиться — подпись «у линии» там двусмысленна)
+    if (forecasts.length || (altDraw && altDraw.pts && altDraw.pts.length > 1 && now - altDraw.ts <= 60 * 60000)) {
+      var lgX = padL + 6, lgY1 = padT + 9, lgY2 = lgY1 + 12;
+      svg.appendChild(bgChartEl('line', {
+        x1: lgX, y1: lgY1 - 3, x2: lgX + 24, y2: lgY1 - 3,
+        stroke: '#FF3B30', 'stroke-width': 1.6, 'stroke-dasharray': '5 4', 'stroke-opacity': .85
+      }));
+      var lt1 = bgChartEl('text', { x: lgX + 29, y: lgY1, 'font-size': 9, 'font-weight': 700, fill: '#FF3B30' });
+      lt1.textContent = 'прогноз';
+      svg.appendChild(lt1);
+      svg.appendChild(bgChartEl('line', {
+        x1: lgX, y1: lgY2 - 3, x2: lgX + 24, y2: lgY2 - 3,
+        stroke: '#AF52DE', 'stroke-width': 1, 'stroke-opacity': .7
+      }));
+      var lt2 = bgChartEl('text', { x: lgX + 29, y: lgY2, 'font-size': 9, fill: '#AF52DE' });
+      lt2.textContent = 'beta прогноз';
+      svg.appendChild(lt2);
+    }
     // маркеры записей: ХЕ и инсулин в нижней полосе (особенность журнала)
     var axisY = H - 14;
     svg.appendChild(bgChartEl('line',
