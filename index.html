@@ -2759,6 +2759,20 @@
     return isNaN(dt.getTime()) ? null : dt.toISOString();
   }
 
+  // Время записи «сейчас»: поля автозаполняются при открытии страницы и при
+  // переносе еды, но если страница открыта давно, значение устаревает — и запись
+  // уезжает в прошлое (время записи ≠ время еды). Флаг jTimeTouched снимается,
+  // когда пользователь сам правил дату/время (запись задним числом) — тогда
+  // автозамены нет. Пока не тронут, при сохранении время обновляется на текущее.
+  var jTimeTouched = false;
+  function jTimeNow() {
+    var now = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    setVal('jDate', now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate()));
+    setVal('jTime', p(now.getHours()) + ':' + p(now.getMinutes()));
+    jTimeTouched = false;
+  }
+
   function jBadge(v, unit, cls) {
     if (!v) return '';
     return '<span class="j-badge ' + cls + '">' + fmt(v) + ' ' + unit + '</span>';
@@ -2920,10 +2934,7 @@
     if (jf) jf.checked = meal.some(function (m) { return m.fat; });
     renderJAttach();
     // дата/время — «сейчас», при необходимости поправить
-    var now = new Date();
-    function p(n) { return (n < 10 ? '0' : '') + n; }
-    setVal('jDate', now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate()));
-    setVal('jTime', p(now.getHours()) + ':' + p(now.getMinutes()));
+    jTimeNow();
     switchTab('journal');
     window.scrollTo(0, 0);
   }
@@ -2950,6 +2961,7 @@
   }
 
   function saveJournalEntry() {
+    if (!jTimeTouched) jTimeNow(); // поле времени не тронуто руками — берём «сейчас»
     var iso = jIso();
     if (!iso) { alert('Укажите дату записи.'); return; }
     var xe = parseNum(getVal('jXe')) || 0;
@@ -3037,9 +3049,7 @@
         jPicked = null;
         renderJAttach();
         // вернуть дату/время на «сейчас» для следующей записи
-        var now = new Date();
-        setVal('jTime', (now.getHours() < 10 ? '0' : '') + now.getHours() + ':' +
-                        (now.getMinutes() < 10 ? '0' : '') + now.getMinutes());
+        jTimeNow();
         loadJournal();
       })
       .then(function () { btn.disabled = false; btn.textContent = '✓ Записать'; });
@@ -4619,11 +4629,14 @@
   // ---- журнал: дата/время «сейчас», хранилище GitHub ----
   (function () {
     try { localStorage.removeItem('jMeal'); } catch (e) {} // ключ старой версии
-    var now = new Date();
-    function p(n) { return (n < 10 ? '0' : '') + n; }
-    setVal('jDate', now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate()));
-    setVal('jTime', p(now.getHours()) + ':' + p(now.getMinutes()));
     try { setVal('ghRepo', localStorage.getItem('ghRepo') || 'AlinSN-sugar/journal-data'); } catch (e) {}
+    jTimeNow(); // дата/время журнала — «сейчас» при загрузке
+    // пользователь сам правил дату/время → больше не автозаменяем (запись задним числом)
+    ['jDate', 'jTime'].forEach(function (id) {
+      ['input', 'change'].forEach(function (ev) {
+        document.getElementById(id).addEventListener(ev, function () { jTimeTouched = true; });
+      });
+    });
     try { setVal('ghToken', localStorage.getItem('ghToken') || ''); } catch (e) {}
     // свёрнутая карточка хранилища: в заголовке показываем репозиторий
     function updateGhHint() {
