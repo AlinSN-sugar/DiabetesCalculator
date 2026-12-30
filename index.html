@@ -560,7 +560,7 @@
       <div class="card-title bg-title">🩸 <span class="bg-title-val" id="bgTitleVal">—</span> <span class="bg-trend" id="bgTrend"></span><span class="bg-time" id="bgNote"></span><button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button></div>
       <svg id="bgChart" class="bg-chart hidden"></svg>
     </div>
-    <div class="note hidden" id="altLegend" style="margin:6px 2px 0">🟣 beta прогноз · пунктир — ошибка ±1,1 на 30 мин … ±3,9 на 3 ч</div>
+    <div class="note hidden" id="altLegend" style="margin:6px 2px 0">🟣 beta-2 (смесь прогноза и отклонений, λ 1,0→0,75) · пунктир — своя измеренная ошибка ±1,3 на 30 мин … ±4,4 на 4,5 ч</div>
     <button id="modelBtn" onclick="runScenario()"
       style="width:calc(100% - 4px);padding:8px;margin:6px 2px 0;border:1.5px solid #333;border-radius:8px;background:#f2f2f7;cursor:pointer;font-size:13px;color:#333;">👁 Посмотреть прогноз</button>
 
@@ -944,6 +944,10 @@
         <div style="height:8px"></div>
         <label>Гликемический индекс (необязательно, 0–100)</label>
         <input id="customGi" type="text" inputmode="decimal" placeholder="например, 50">
+        <div style="height:8px"></div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#3a3a3c">
+          <input id="customFat" type="checkbox" style="width:auto;accent-color:#34C759;margin:0"> 🍟 жирная еда (всасывание растягивается)
+        </label>
         <button class="btn primary" onclick="saveCustom()">Сохранить продукт</button>
       </div>
     </div>
@@ -1641,20 +1645,28 @@
   }
 
   // строки корзины с удалением — общие для Монитора и Журнала
-  function renderBasket(boxId, b, onchange) {
+  function renderBasket(boxId, b, onchange, fatBoxId) {
     var box = document.getElementById(boxId);
     box.innerHTML = '';
     b.forEach(function (m, i) {
       var row = document.createElement('div');
       row.className = 'meal-item';
       var left = document.createElement('span');
-      left.textContent = m.name + ', ' + fmt(m.weight) + ' г';
+      left.textContent = m.name + (m.fat ? ' 🍟' : '') + ', ' + fmt(m.weight) + ' г';
       var right = document.createElement('span');
       right.textContent = fmt(m.carbs * m.weight / 100) + ' г';
       var del = document.createElement('button');
       del.className = 'del';
       del.textContent = '✕';
-      del.onclick = function () { b.splice(i, 1); onchange(); };
+      del.onclick = function () {
+        b.splice(i, 1);
+        // если жирный продукт удалён — флаг 🍟 снимается сам
+        if (fatBoxId) {
+          var fb = document.getElementById(fatBoxId);
+          if (fb) fb.checked = b.some(function (x) { return x.fat; });
+        }
+        onchange();
+      };
       row.appendChild(left); row.appendChild(right); row.appendChild(del);
       box.appendChild(row);
     });
@@ -1663,7 +1675,7 @@
   function renderCalcBasket() {
     renderBasket('calcBasket', calcBasket, function () {
       renderCalcBasket(); updateMealDup(); recalc();
-    });
+    }, 'fatCalc');
   }
 
   // ➕ в Мониторе: текущий продукт (из поиска или ручного ввода) — в корзину
@@ -1678,11 +1690,15 @@
       name: calcPicked ? calcPicked.name : 'Свободный ввод',
       carbs: carbs100,
       gi: parseNum(document.getElementById('giInput').value),
+      fat: calcPicked ? calcPicked.fat : undefined,
       weight: weight
     });
     setVal('carbs', ''); setVal('eatenWeight', ''); setVal('giInput', '');
     calcPicked = null;
     calcFromMeal = false;
+    // жирный продукт в корзине → флаг 🍟 (можно снять)
+    var fc = document.getElementById('fatCalc');
+    if (fc) fc.checked = calcBasket.some(function (m) { return m.fat; });
     renderCalcBasket();
     updateMealDup();
     recalc();
@@ -1691,7 +1707,7 @@
   function renderJBasket() {
     renderBasket('jBasket', jBasket, function () {
       renderJBasket(); renderJAttach();
-    });
+    }, 'jFat');
   }
 
   // ➕ в Журнале: то же — в корзину записи
@@ -1706,10 +1722,13 @@
       name: jPicked ? jPicked.name : 'Свободный ввод',
       carbs: carbs100,
       gi: parseNum(getVal('jGi')),
+      fat: jPicked ? jPicked.fat : undefined,
       weight: weight
     });
     setVal('jCarbs', ''); setVal('jWeight', ''); setVal('jGi', '');
     jPicked = null;
+    var jf = document.getElementById('jFat');
+    if (jf) jf.checked = jBasket.some(function (m) { return m.fat; });
     renderJBasket();
     renderJAttach();
   }
@@ -1789,11 +1808,15 @@
     if (fEl) fEl.textContent = f;
     markTile('xe');
     markTile('ins');
-    // вход прогноза: съеденные углеводы, GI, рассчитанная доза и флаг жирной еды
+    // вход прогноза: съеденные углеводы, GI, рассчитанная доза и флаги факторов
     var fatCalc = document.getElementById('fatCalc');
+    var actCalc = document.getElementById('calcAct');
+    var stressCalc = document.getElementById('calcStress');
     if (carbs > 0 && b * insPerXe > 0) {
       forecastData = { time: Date.now(), carbs: carbs, gi: contextGi, dose: b * insPerXe,
-                       fat: !!(fatCalc && fatCalc.checked) };
+                       fat: !!(fatCalc && fatCalc.checked),
+                       act: !!(actCalc && actCalc.checked),
+                       stress: !!(stressCalc && stressCalc.checked) };
     } else {
       forecastData = null;
     }
@@ -2028,7 +2051,7 @@
     var row = document.createElement('div');
     row.className = 'pitem' + (selected && selected.name === p.name ? ' selected' : '');
     var n = document.createElement('span');
-    n.textContent = p.name;
+    n.textContent = p.name + (p.fat ? ' 🍟' : '');
     var c = document.createElement('span');
     c.className = 'carbs';
     c.textContent = fmt(p.carbs) + ' г у/в' + (p.gi !== undefined ? ' · GI ' + p.gi : '');
@@ -2053,13 +2076,13 @@
       };
       row.appendChild(del);
     }
-    row.onclick = function () { onPick(p.name, p.carbs, p.gi); };
+    row.onclick = function () { onPick(p.name, p.carbs, p.gi, p.fat); };
     return row;
   }
 
   function allProducts() {
     var custom = customProducts.map(function (p) {
-      return { name: p.name, carbs: p.carbs, gi: p.gi, cat: '⭐ Мои продукты' };
+      return { name: p.name, carbs: p.carbs, gi: p.gi, fat: p.fat, cat: '⭐ Мои продукты' };
     });
     return STANDARD_PRODUCTS.map(function (p) {
       return { name: p.name, carbs: p.carbs, cat: p.cat,
@@ -2116,11 +2139,14 @@
 
   // выбор продукта в Мониторе: заполняет поля расчёта (углеводы + ГИ),
   // вес порции очищается — её вводят под конкретный приём
-  function pickCalcProduct(name, carbs, gi) {
+  function pickCalcProduct(name, carbs, gi, fat) {
     setVal('carbs', fmt(carbs));
     setVal('eatenWeight', '');
     setVal('giInput', (gi !== undefined && gi !== null) ? fmt(gi) : '');
-    calcPicked = { name: name, carbs: carbs, gi: gi };
+    // жирность продукта ставит флаг 🍟 сама (можно снять вручную)
+    var fc = document.getElementById('fatCalc');
+    if (fc) fc.checked = !!fat;
+    calcPicked = { name: name, carbs: carbs, gi: gi, fat: fat };
     document.getElementById('calcSearch').value = '';
     document.getElementById('calcPlist').innerHTML = '';
     updateMealDup();
@@ -2128,22 +2154,25 @@
   }
 
   // то же в Журнале: поля свободного ввода записи + авто-ХЕ и авто-доза
-  function pickJProduct(name, carbs, gi) {
+  function pickJProduct(name, carbs, gi, fat) {
     setVal('jCarbs', fmt(carbs));
     setVal('jWeight', '');
     setVal('jGi', (gi !== undefined && gi !== null) ? fmt(gi) : '');
-    jPicked = { name: name, carbs: carbs, gi: gi };
+    var jf = document.getElementById('jFat');
+    if (jf) jf.checked = !!fat; // жирность продукта → флаг записи (можно снять)
+    jPicked = { name: name, carbs: carbs, gi: gi, fat: fat };
     document.getElementById('jSearch').value = '';
     document.getElementById('jPlist').innerHTML = '';
     renderJAttach();
   }
 
-  function selectProduct(name, carbs, gi) {
-    selected = { name: name, carbs: carbs, gi: gi };
+  function selectProduct(name, carbs, gi, fat) {
+    selected = { name: name, carbs: carbs, gi: gi, fat: fat };
     document.getElementById('selectedCard').classList.remove('hidden');
     document.getElementById('selName').textContent = name;
     document.getElementById('selInfo').textContent =
-      'Углеводов: ' + fmt(carbs) + ' г на 100 г' + (gi !== undefined ? ' · GI ' + gi : '');
+      'Углеводов: ' + fmt(carbs) + ' г на 100 г' + (gi !== undefined ? ' · GI ' + gi : '') +
+      (fat ? ' · 🍟 жирная' : '');
     document.getElementById('selWeight').value = '';
     renderList();
   }
@@ -2170,11 +2199,12 @@
       alert('Гликемический индекс — число от 0 до 100');
       return;
     }
-    customProducts.push({ name: name, carbs: carbs, gi: gi });
+    customProducts.push({ name: name, carbs: carbs, gi: gi, fat: document.getElementById('customFat').checked || undefined });
     save('customProducts', customProducts);
     document.getElementById('customName').value = '';
     document.getElementById('customCarbs').value = '';
     document.getElementById('customGi').value = '';
+    document.getElementById('customFat').checked = false;
     document.getElementById('customForm').classList.add('hidden');
     document.getElementById('search').value = '';
     renderList();
@@ -2235,7 +2265,7 @@
       var row = document.createElement('div');
       row.className = 'meal-item';
       var left = document.createElement('span');
-      left.textContent = m.name + ', ' + fmt(m.weight) + ' г';
+      left.textContent = m.name + (m.fat ? ' 🍟' : '') + ', ' + fmt(m.weight) + ' г';
       var right = document.createElement('span');
       right.textContent = fmt(m.carbs * m.weight / 100) + ' г';
       var del = document.createElement('button');
@@ -2279,7 +2309,7 @@
       alert('Укажите вес порции');
       return;
     }
-    meal.push({ name: selected.name, carbs: selected.carbs, gi: selected.gi, weight: weight });
+    meal.push({ name: selected.name, carbs: selected.carbs, gi: selected.gi, fat: selected.fat, weight: weight });
     save('meal', meal);
     selected = null;
     document.getElementById('selectedCard').classList.add('hidden');
@@ -2318,6 +2348,9 @@
     var gi = mealWeightedGi();
     contextGi = gi;
     document.getElementById('giInput').value = gi !== null ? String(Math.round(gi)) : '';
+    // если в приёме есть жирный продукт — флаг 🍟 ставится сам (можно снять)
+    var fc = document.getElementById('fatCalc');
+    if (fc) fc.checked = meal.some(function (m) { return m.fat; });
     calcFromMeal = true; // поля заполнены переносом из приёма пищи
     updateMealDup();
     switchTab('calc');
@@ -2395,6 +2428,14 @@
     // калибруются по срезам с флагом.
     var gi = forecastData.gi;
     var fat = !!forecastData.fat;
+    // Флаги факторов (числа стартовые, из физиологии — калибруются по срезам
+    // с флагами; в журнале пока нет записей с ними):
+    // 🏃 нагрузка — дополнительное потребление глюкозы мышцами, эквивалент
+    //    ~0,7 ЕД инсулина (≈ −7 ммоль запаса при isf 10), волна на 2 ч;
+    // 😰 стресс — контррегуляторный подъём (адреналин/кортизол) ≈ +3 ммоль,
+    //    медленная волна (тау 150 мин)
+    var actF = !!forecastData.act;
+    var stressF = !!forecastData.stress;
     var D = (gi === undefined || gi === null) ? 260 : (gi >= 70 ? 170 : (gi >= 56 ? 260 : 290));
     var tauC = D / 3; // минуты
     function ph(t, tau) { return 1 - (1 + t / tau) * Math.exp(-t / tau); }
@@ -2407,7 +2448,9 @@
     function insulin(t) { return insulinAction(t) / gDia; }
     var pts = [];
     for (var m = 0; m <= FORECAST_HOURS * 60; m += 10) {
-      var bg = startMmol + total * (absorbed(m) - insulin(m));
+      var bg = startMmol + total * (absorbed(m) - insulin(m))
+             - (actF ? 0.7 * isf * ph(m, 120) : 0)
+             + (stressF ? 3 * ph(m, 150) : 0);
       pts.push({ t: forecastData.time + m * 60000,
                  mmol: Math.min(Math.max(bg, 1), 35) });
     }
@@ -2749,7 +2792,7 @@
       jAttach.forEach(function (m, i) {
         if (i) md.appendChild(document.createElement('br'));
         md.appendChild(document.createTextNode(
-          m.name + ', ' + fmt(m.weight) + ' г — ' + fmt(m.carbs * m.weight / 100) + ' г у/в'));
+          m.name + (m.fat ? ' 🍟' : '') + ', ' + fmt(m.weight) + ' г — ' + fmt(m.carbs * m.weight / 100) + ' г у/в'));
       });
       var tot = document.createElement('div');
       tot.className = 'm-total';
@@ -2872,6 +2915,9 @@
       return;
     }
     jAttach = meal.slice();
+    // жирный продукт в приёме → флаг 🍟 записи ставится сам (можно снять)
+    var jf = document.getElementById('jFat');
+    if (jf) jf.checked = meal.some(function (m) { return m.fat; });
     renderJAttach();
     // дата/время — «сейчас», при необходимости поправить
     var now = new Date();
@@ -2909,7 +2955,7 @@
     var xe = parseNum(getVal('jXe')) || 0;
     var ins = parseNum(getVal('jIns')) || 0;
     var items = jAttach.map(function (m) {
-      return { name: m.name, carbs: m.carbs, gi: m.gi, weight: m.weight };
+      return { name: m.name, carbs: m.carbs, gi: m.gi, fat: m.fat, weight: m.weight };
     });
     var foodParts = [];
     if (jAttach.length) {
@@ -3671,28 +3717,13 @@
       }
       trail = trail.filter(function (p) { return now - p[0] < 24 * 3600 * 1000; });
       trail.sort(function (a, b) { return a[0] - b[0]; });
-      // текущий прогноз заменяется только когда изменился (расход > 0,5 ммоль)
-      var changed = true;
-      if (cur && cur.pts) {
-        var maxDev = 0, pairs = 0;
-        fc.forEach(function (p) {
-          for (var i = 0; i < cur.pts.length; i++) {
-            if (Math.abs(cur.pts[i][0] - p.t) <= 7 * 60000) {
-              pairs++;
-              maxDev = Math.max(maxDev, Math.abs(cur.pts[i][1] - p.mmol));
-              break;
-            }
-          }
-        });
-        if (pairs > 2 && maxDev < 0.25) changed = false;
-      }
-      if (changed) {
-        cur = { ts: now, pts: fc.map(function (p) { return [p.t, Math.round(p.mmol * 100) / 100]; }) };
-      }
+      // метка времени обновляется при каждом пересчёте (след убран — churn
+      // больше не проблема, а свежий ts нужен монитору для проверки свежести)
+      cur = { ts: now, pts: fc.map(function (p) { return [p.t, Math.round(p.mmol * 100) / 100]; }) };
       localStorage.setItem('jFcTrail', JSON.stringify(trail));
       localStorage.setItem('jFcCur', JSON.stringify(cur));
       localStorage.removeItem('jFcHist'); // прежнее хранилище больше не используется
-      jFcSyncTrail(changed); // след — общий для всех устройств (journal.json)
+      jFcSyncTrail(); // след убран с графика — синхронизация выключена внутри
     } catch (e) { }
   }
 
@@ -3722,6 +3753,20 @@
   // оценка, пока не накопится своя статистика (пересчитывается по мере сбора)
   var ALT_MAE = [[0, 0.5], [30, 1.14], [60, 1.99], [90, 2.61], [120, 2.91],
                  [150, 3.8], [180, 3.89], [210, 3.72], [240, 3.41], [270, 3.41]];
+  // MAE для beta-2 (методика v3, смесь λ 1.0/0.75): измерено walk-forward
+  // реконструкцией 26–30.12 (живой код, 185+ точек); обновляется по мере сбора
+  var HYB_MAE = [[0, 0.5], [30, 1.28], [60, 2.13], [90, 2.88], [120, 3.44],
+                 [150, 3.72], [180, 3.94], [210, 4.09], [240, 4.24], [270, 4.42]];
+  function hybBandMae(mins) {
+    if (mins <= 0) return HYB_MAE[0][1];
+    for (var i = 1; i < HYB_MAE.length; i++) {
+      if (mins <= HYB_MAE[i][0]) {
+        var a = HYB_MAE[i - 1], b = HYB_MAE[i];
+        return a[1] + (b[1] - a[1]) * (mins - a[0]) / (b[0] - a[0]);
+      }
+    }
+    return HYB_MAE[HYB_MAE.length - 1][1];
+  }
   function altBandMae(mins) {
     if (mins <= 0) return ALT_MAE[0][1];
     for (var i = 1; i < ALT_MAE.length; i++) {
@@ -3753,7 +3798,10 @@
 
   // выгрузить след в journal.json: не чаще раза в 30 минут, сразу при
   // изменении прогноза; при конфликте (409) ghSaveRetry сам объединит заново
+  // синхронизация следа отключена (след убран с графика 30.12) — записи
+  // в journal.json по этой причине больше не происходит
   function jFcSyncTrail(force) {
+    return;
     if (!ghToken()) return;
     var nowT = Date.now();
     var last = +(localStorage.getItem('jFcSyncTs') || 0);
@@ -3806,11 +3854,25 @@
     var acting = [];
     var teOldest = null;
     simEntries.forEach(function (t) {
-      if (!t.ins && !t.xe) return;
+      if (!t.ins && !t.xe && !t.act && !t.stress) return;
       var te = new Date(t.created_at).getTime();
       if (te > now || te < t0) return;   // только записи в окне графика
       // Отсекаем записи старше 5 часов — их эффект уже нулевой
       if ((now - te) / 3600000 > 5) return;
+      // Флаги «нагрузка» и «стресс» (числа стартовые, из физиологии —
+      // калибруются по срезам; в журнале пока нет записей с флагами).
+      // Работают и для записи только с флажком (без еды и дозы):
+      // 🏃 нагрузка — эквивалент квадратной волны 0,7 ЕД инсулина за 6 ч
+      // (шаги по 30 мин; ≈ −7 ммоль запаса снижения при isf 10);
+      // 😰 стресс — контррегуляторный подъём ≈ +3 ммоль, волна с тау 150 мин
+      if (t.act) {
+        for (var ka = 0; ka < 12; ka++) {
+          acting.push({ te: te + ka * 30 * 60000, ins: 0.7 * isf / 12 });
+        }
+      }
+      if (t.stress) {
+        acting.push({ te: te, carb: 3, tau: 150 });
+      }
       // подъём от еды — по коэффициенту на время записи (первая еда суток —
       // утренний, правило пользователя), снижение — по чувствительности
       var carbAmp = (t.xe || 0) * isf * insPerXeMeal(new Date(te));
@@ -4050,6 +4112,24 @@
             if (aZtMin === null || aZt < aZtMin) aZtMin = aZt;
           }
           jFcAltCommit(aPts, now, { w: Math.round(aW * 100) / 100, ztMin: Math.round(aZtMin * 100) / 100 });
+          // ---- beta-2 (методика v3): стержень — основная линия, к ней
+          // подмешивается бета с весом λ: 1.0 до 30 мин (в коротком окне бета
+          // ничего не добавляет), 0.75 дальше (её меньший сдвиг на 2–3 ч).
+          // Интервалы — собственные измеренные MAE (HYB_MAE).
+          var altByT = {};
+          aPts.forEach(function (p) { altByT[Math.round(p.t / 60000)] = p.mmol; });
+          var hybPts = [];
+          fc.forEach(function (p) {
+            if (p.t < now) return;
+            var mins = (p.t - now) / 60000;
+            var lam = mins <= 30 ? 1 : 0.75;
+            var a = altByT[Math.round(p.t / 60000)];
+            var v = (a === undefined) ? p.mmol : lam * p.mmol + (1 - lam) * a;
+            hybPts.push([p.t, Math.round(Math.min(Math.max(v, 3.3), 35) * 100) / 100]);
+          });
+          try { localStorage.setItem('jFcHyb', JSON.stringify({ ts: now, pts: hybPts, lam: 0.75 })); } catch (e) { }
+        } else {
+          try { localStorage.removeItem('jFcHyb'); } catch (e) { }
         }
       }
     }
@@ -4062,8 +4142,9 @@
     // вертикальная шкала — как в Дневнике: окно центрировано на текущем сахаре, минимум ±7
     var vals = pts.map(function (e) { return e.sgv / MGDL_PER_MMOL; });
     forecasts.forEach(function (c) { c.forEach(function (p) { vals.push(p.mmol); }); });
-    fcTrail.forEach(function (p) { if (p[0] >= t0 && p[0] <= now) vals.push(p[1]); });
-    var altScale = jFcLoadAlt();
+    // след убран с графика и из шкалы Y
+    var altScale = null;
+    try { altScale = JSON.parse(localStorage.getItem('jFcHyb') || 'null'); } catch (e) { }
     if (altScale && altScale.pts) altScale.pts.forEach(function (p) { if (p[0] >= now) vals.push(p[1]); });
     var dMin = Math.min.apply(null, vals.concat([4]));
     var dMax = Math.max.apply(null, vals.concat([10]));
@@ -4131,20 +4212,8 @@
     else if (mmolLast < BG_LOW) fp.setAttribute('stroke', '#FF3B30');
     else fp.setAttribute('stroke', '#248A3D');
     svg.appendChild(fp);
-    // след прогноза — одна бледная линия «что обещали» до текущего момента;
-    // сглаживание по трём точкам убирает зубцы от перестроек прогноза
-    var trSeg = fcTrail.filter(function (p) { return p[0] >= t0 && p[0] <= now; });
-    if (trSeg.length > 1) {
-      var trSm = trSeg.map(function (p, i) {
-        var a = trSeg[Math.max(0, i - 1)], c = trSeg[Math.min(trSeg.length - 1, i + 1)];
-        return [p[0], (a[1] + p[1] + c[1]) / 3];
-      });
-      svg.appendChild(bgChartEl('polyline', {
-        points: trSm.map(function (p) { return X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' '),
-        'class': 'bg-forecast', 'stroke-opacity': .22,
-        'stroke-dasharray': '1.5,3.5', 'stroke-width': 0.6
-      }));
-    }
+    // задний след прогноза убран (решение 30.12): график показывает только
+    // факт, текущий прогноз и beta-2; данные следа в localStorage сохраняются
     // прогноз — красный пунктир
     forecasts.forEach(function (c) {
       var past = [], future = [];
@@ -4221,16 +4290,18 @@
         });
       }
     });
-    // прогноз-2 (опытная ветка по отклонениям) — фиолетовая линия и полоса
-    // вероятной ошибки ±MAE(горизонт), растущей с горизонтом; свежесть — час
-    var altDraw = jFcLoadAlt();
-    if (altDraw && altDraw.pts && altDraw.pts.length > 1 && now - altDraw.ts <= 60 * 60000) {
+    // beta-2 (методика v3) — фиолетовая линия: смесь основной и беты,
+    // полоса вероятной ошибки ±MAE(горизонт) — собственные измеренные значения;
+    // свежесть — час
+    var hybDraw = null;
+    try { hybDraw = JSON.parse(localStorage.getItem('jFcHyb') || 'null'); } catch (e) { }
+    if (hybDraw && hybDraw.pts && hybDraw.pts.length > 1 && now - hybDraw.ts <= 60 * 60000) {
       var aSeg = [[now, mmolLast]];
-      altDraw.pts.forEach(function (p) { if (p[0] > now) aSeg.push(p); });
+      hybDraw.pts.forEach(function (p) { if (p[0] > now) aSeg.push(p); });
       if (aSeg.length > 1) {
         var upA = [], loA = [];
         aSeg.forEach(function (p) {
-          var bA = altBandMae((p[0] - now) / 60000);
+          var bA = hybBandMae((p[0] - now) / 60000);
           upA.push(X(p[0]).toFixed(1) + ',' + Y(Math.min(p[1] + bA, yHi)).toFixed(1));
           loA.push(X(p[0]).toFixed(1) + ',' + Y(Math.max(p[1] - bA, yLo)).toFixed(1));
         });
@@ -4251,7 +4322,7 @@
     }
     // мини-легенда в углу графика: какая линия есть какая (концы линий у правого
     // края могут сходиться — подпись «у линии» там двусмысленна)
-    if (forecasts.length || (altDraw && altDraw.pts && altDraw.pts.length > 1 && now - altDraw.ts <= 60 * 60000)) {
+    if (forecasts.length || (hybDraw && hybDraw.pts && hybDraw.pts.length > 1 && now - hybDraw.ts <= 60 * 60000)) {
       var lgX = padL + 6, lgY1 = padT + 9, lgY2 = lgY1 + 12;
       svg.appendChild(bgChartEl('line', {
         x1: lgX, y1: lgY1 - 3, x2: lgX + 24, y2: lgY1 - 3,
@@ -4265,7 +4336,7 @@
         stroke: '#AF52DE', 'stroke-width': 1, 'stroke-opacity': .7
       }));
       var lt2 = bgChartEl('text', { x: lgX + 29, y: lgY2, 'font-size': 9, fill: '#AF52DE' });
-      lt2.textContent = 'beta прогноз';
+      lt2.textContent = 'beta-2';
       svg.appendChild(lt2);
     }
     // маркеры записей: ХЕ и инсулин в нижней полосе (особенность журнала)
