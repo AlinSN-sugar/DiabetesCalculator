@@ -4672,6 +4672,94 @@
     }
   }, 30 * 1000);
 
+  // ===== Само-срез мониторинга =====
+  // Каждые 30 минут страница сама собирает срез (сахар + обе линии прогноза +
+  // новые записи) и отправляет локальному серверу. Это страховка от пропусков
+  // внешнего автосреза: планировщик иногда пропускает тики, когда браузер
+  // перезапускается. Работает только на localhost — на опубликованном сайте
+  // сервера нет, POST туда не отправляется.
+  (function () {
+    var isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (!isLocal) return;
+    function pad2(n) { return ('0' + n).slice(-2); }
+    function collectAndPost() {
+      try {
+        var cur = JSON.parse(localStorage.getItem('jFcCur') || 'null');
+        var hyb = JSON.parse(localStorage.getItem('jFcHyb') || 'null');
+        var altRaw = JSON.parse(localStorage.getItem('jFcAlt') || 'null');
+        var bg = (journalBgData || []).slice(0, 12).map(function (e) {
+          var d = new Date(e.date);
+          return [d.getHours() + ':' + pad2(d.getMinutes()), Math.round(e.sgv / 18 * 100) / 100];
+        });
+        if (!bg.length) return 'no bg';
+        var now = new Date();
+        var tISO = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) +
+                   'T' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':00+07:00';
+        var fresh = cur && hyb && cur.pts && hyb.pts &&
+                    (Date.now() - cur.ts < 20 * 60000) && (Date.now() - hyb.ts < 20 * 60000);
+        var slice = {
+          t: tISO, bg: bg,
+          fcTs: fresh ? cur.ts : null,
+          fcPts: fresh ? cur.pts : [],
+          altTs: fresh ? hyb.ts : null,
+          altW: fresh ? (altRaw ? altRaw.w : null) : null,
+          altZt: fresh ? (altRaw ? altRaw.ztMin : null) : null,
+          altPts: fresh ? hyb.pts : [],
+          newEntries: (jLastEntries || []).slice(0, 8).map(function (e) {
+            return { at: e.created_at, xe: e.xe || 0, ins: e.ins || 0 };
+          }),
+          note: 'авто со страницы: сахар ' + (document.getElementById('bgTitleVal') || {}).textContent +
+                ' ' + ((document.getElementById('bgTrend') || {}).textContent || '') +
+                '; осн. ' + (fresh && cur.pts.length ? cur.pts[cur.pts.length - 1][1] : '-') +
+                ', beta-2 ' + (fresh && hyb.pts.length ? hyb.pts[hyb.pts.length - 1][1] : '-')
+        };
+        localStorage.setItem('jSliceSum', JSON.stringify({
+          t: tISO,
+          sugar: (document.getElementById('bgTitleVal') || {}).textContent,
+          trend: (document.getElementById('bgTrend') || {}).textContent,
+          w: fresh ? (altRaw ? altRaw.w : null) : null,
+          fresh: fresh
+        }));
+        fetch('/slice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(slice)
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          localStorage.setItem('jSliceAck', JSON.stringify(j));
+          if (j.ok) localStorage.setItem('jPageSliceAt', String(Date.now()));
+        }).catch(function (e) {
+          localStorage.setItem('jSliceAck', JSON.stringify({ ok: false, err: String(e) }));
+        });
+        return 'fired ' + tISO;
+      } catch (e) { return 'ERR: ' + e.message; }
+    }
+    // проверка каждую минуту: срез в слоты :00/:30, если последний был > 25 мин
+    var lastFiredSlot = null;
+    setInterval(function () {
+      window._sliceTicks = (window._sliceTicks || 0) + 1; // отладка: интервал жив?
+      // сахар не загрузился — слот не помечаем, попробуем через минуту
+      if (!(journalBgData || []).length) return;
+      var n = new Date();
+      var slot = pad2(n.getHours()) + ':' + (n.getMinutes() < 30 ? '00' : '30');
+      if (slot === lastFiredSlot) return;
+      if (n.getMinutes() % 30 >= 28) return; // у границы слота — ждём новый слот
+      var lastAt = parseNum(localStorage.getItem('jPageSliceAt')) || 0;
+      var lastAck = null;
+      try { lastAck = JSON.parse(localStorage.getItem('jSliceAck') || 'null'); } catch (e) { }
+      var lastOkAt = 0;
+      if (lastAck && lastAck.ok && lastAck.t) {
+        var d = new Date(lastAck.t);
+        if (!isNaN(d)) lastOkAt = d.getTime();
+      }
+      // считаем свежим любой успешный срез (свой или от автозадачи) младше 25 мин
+      var anyFresh = (Date.now() - lastAt < 25 * 60000) || (Date.now() - lastOkAt < 25 * 60000);
+      if (anyFresh) { lastFiredSlot = slot; return; }
+      collectAndPost();
+      lastFiredSlot = slot;
+    }, 60 * 1000);
+    window.pageSliceFire = collectAndPost; // ручной запуск — для проверки и отладки
+  })();
+
   // PWA: регистрация service worker (работает на https и localhost)
   if ('serviceWorker' in navigator &&
       (location.protocol === 'https:' || location.hostname === 'localhost')) {
