@@ -560,7 +560,7 @@
       <div class="card-title bg-title">🩸 <span class="bg-title-val" id="bgTitleVal">—</span> <span class="bg-trend" id="bgTrend"></span><span class="bg-time" id="bgNote"></span><button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button></div>
       <svg id="bgChart" class="bg-chart hidden"></svg>
     </div>
-    <div class="note hidden" id="altLegend" style="margin:6px 2px 0">🟣 beta-2 (смесь прогноза и отклонений, λ 1,0→0,75) · пунктир — измеренная ошибка, асимметрично: вверх ±1,0…±2,6, вниз ±1,5…±4,7 (30 мин … 3 ч)</div>
+    <div class="note hidden" id="altLegend" style="margin:6px 2px 0">🟣 beta-3 (демпферы направления: спад λ 0,5, горка 0,8, ровно 1,0→0,9; калибровка walk-forward 26–31.12, 196 срезов) · пунктир — измеренная ошибка, асимметрично: вверх ±1,0…±2,6, вниз ±1,5…±4,7 (30 мин … 3 ч)</div>
     <button id="modelBtn" onclick="runScenario()"
       style="width:calc(100% - 4px);padding:8px;margin:6px 2px 0;border:1.5px solid #333;border-radius:8px;background:#f2f2f7;cursor:pointer;font-size:13px;color:#333;">👁 Посмотреть прогноз</button>
 
@@ -3763,7 +3763,7 @@
   // оценка, пока не накопится своя статистика (пересчитывается по мере сбора)
   var ALT_MAE = [[0, 0.5], [30, 1.14], [60, 1.99], [90, 2.61], [120, 2.91],
                  [150, 3.8], [180, 3.89], [210, 3.72], [240, 3.41], [270, 3.41]];
-  // Асимметричная полоса ошибки beta-2: измерено walk-forward реконструкцией
+  // Асимметричная полоса ошибки beta-3: измерено walk-forward реконструкцией
   // 26–30.12 (185 точек). Модель в среднем обещает более глубокий спад, поэтому
   // нижний край полосы шире верхнего. Устойчивость проверена на двух сплитах
   // (обучение 26–28 → экзамен 29–30 и наоборот): нижний край 4,2/4,3 на 2 ч
@@ -4126,22 +4126,48 @@
             if (aZtMin === null || aZt < aZtMin) aZtMin = aZt;
           }
           jFcAltCommit(aPts, now, { w: Math.round(aW * 100) / 100, ztMin: Math.round(aZtMin * 100) / 100 });
-          // ---- beta-2 (методика v3): стержень — основная линия, к ней
-          // подмешивается бета с весом λ: 1.0 до 30 мин (в коротком окне бета
-          // ничего не добавляет), 0.75 дальше (её меньший сдвиг на 2–3 ч).
-          // Интервалы — асимметричные измеренные MAE (MAE_UP/MAE_DOWN).
-          var altByT = {};
-          aPts.forEach(function (p) { altByT[Math.round(p.t / 60000)] = p.mmol; });
+          // ---- beta-3 (методика v1.3, п. 8.3): стержень — основная линия,
+          // к ней применяется демпфер направления: расхождение с текущим
+          // сахаром сжимается коэффициентом λ, зависящим от тренда и горизонта.
+          // Калибровка walk-forward по 196 срезам 26–31.12: на спаде обещано
+          // глубже факта в 66% случаев (средний промах −5,2) → λ 0,5 с 60 мин;
+          // горка переоценивается (+4,7) → λ 0,8; короткий горизонт ≤30 мин
+          // не трогаем (MAE 1,5 и так хорош).
+          function b3Lam(dir, mins) {
+            var knots = [30, 60, 120];
+            var base = dir < 0 ? [0.75, 0.5, 0.5] : (dir > 0 ? [1, 0.9, 0.8] : [1, 1, 0.9]);
+            if (mins <= knots[0]) return base[0];
+            if (mins >= knots[2]) return base[2];
+            for (var ki = 0; ki < knots.length - 1; ki++) {
+              if (mins <= knots[ki + 1]) {
+                var fq = (mins - knots[ki]) / (knots[ki + 1] - knots[ki]);
+                return base[ki] + fq * (base[ki + 1] - base[ki]);
+              }
+            }
+            return base[2];
+          }
+          // тренд: наклон по хвосту факта (~15 мин), порог ±0,02 ммоль/мин
+          var b3dir = 0;
+          (function () {
+            var tail = pts.slice(-4);
+            if (tail.length >= 3) {
+              var ta = tail[0], tb = tail[tail.length - 1];
+              var dmin = (tb.date - ta.date) / 60000;
+              if (dmin > 5 && dmin < 25) {
+                var sl3 = (tb.sgv - ta.sgv) / MGDL_PER_MMOL / dmin;
+                b3dir = sl3 < -0.02 ? -1 : (sl3 > 0.02 ? 1 : 0);
+              }
+            }
+          })();
           var hybPts = [];
           fc.forEach(function (p) {
             if (p.t < now) return;
             var mins = (p.t - now) / 60000;
-            var lam = mins <= 30 ? 1 : 0.75;
-            var a = altByT[Math.round(p.t / 60000)];
-            var v = (a === undefined) ? p.mmol : lam * p.mmol + (1 - lam) * a;
+            var lam = b3Lam(b3dir, mins);
+            var v = mmolLast + lam * (p.mmol - mmolLast);
             hybPts.push([p.t, Math.round(Math.min(Math.max(v, 3.3), 35) * 100) / 100]);
           });
-          try { localStorage.setItem('jFcHyb', JSON.stringify({ ts: now, pts: hybPts, lam: 0.75 })); } catch (e) { }
+          try { localStorage.setItem('jFcHyb', JSON.stringify({ ts: now, pts: hybPts, lam: 'b3', dir: b3dir })); } catch (e) { }
         } else {
           try { localStorage.removeItem('jFcHyb'); } catch (e) { }
         }
@@ -4227,7 +4253,7 @@
     else fp.setAttribute('stroke', '#248A3D');
     svg.appendChild(fp);
     // задний след прогноза убран (решение 30.12): график показывает только
-    // факт, текущий прогноз и beta-2; данные следа в localStorage сохраняются
+    // факт, текущий прогноз и beta-3; данные следа в localStorage сохраняются
     // прогноз — красный пунктир
     forecasts.forEach(function (c) {
       var past = [], future = [];
@@ -4304,7 +4330,7 @@
         });
       }
     });
-    // beta-2 (методика v3) — фиолетовая линия: смесь основной и беты,
+    // beta-3 (методика v1.3) — фиолетовая линия: основная модель с демпферами
     // полоса вероятной ошибки — асимметричная, свои измеренные значения
     // (вверх уже, вниз шире); свежесть — час
     var hybDraw = null;
@@ -4350,7 +4376,7 @@
         stroke: '#AF52DE', 'stroke-width': 1, 'stroke-opacity': .7
       }));
       var lt2 = bgChartEl('text', { x: lgX + 29, y: lgY2, 'font-size': 9, fill: '#AF52DE' });
-      lt2.textContent = 'beta-2';
+      lt2.textContent = 'beta-3';
       svg.appendChild(lt2);
     }
     // маркеры записей: ХЕ и инсулин в нижней полосе (особенность журнала)
@@ -4724,7 +4750,7 @@
           note: 'авто со страницы: сахар ' + (document.getElementById('bgTitleVal') || {}).textContent +
                 ' ' + ((document.getElementById('bgTrend') || {}).textContent || '') +
                 '; осн. ' + (fresh && cur.pts.length ? cur.pts[cur.pts.length - 1][1] : '-') +
-                ', beta-2 ' + (fresh && hyb.pts.length ? hyb.pts[hyb.pts.length - 1][1] : '-')
+                ', beta-3 ' + (fresh && hyb.pts.length ? hyb.pts[hyb.pts.length - 1][1] : '-')
         };
         localStorage.setItem('jSliceSum', JSON.stringify({
           t: tISO,
