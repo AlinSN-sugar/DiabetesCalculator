@@ -704,6 +704,7 @@
       </div>
     </div>
 
+    <button class="j-save" onclick="journalPreviewForecast()" style="background:#eef3ff;border-color:#007AFF;color:#007AFF">👁 Посмотреть прогноз</button>
     <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
 
     <div class="card white" style="padding-top:6px;padding-bottom:6px">
@@ -1527,6 +1528,30 @@
     setVal('simExt', '2');
     simOn = true;
     applySimInputs();
+  }
+
+  // Кнопка «Посмотреть прогноз» в журнале: строит сценарий от полей записи
+  // (ХЕ, доза, режим введения) и показывает его на графике журнала —
+  // вкладка не меняется, остаёмся в Журнале.
+  function journalPreviewForecast() {
+    var xe  = parseNum(getVal('jXe')) || 0;
+    var ins = parseNum(getVal('jIns')) || 0;
+    if (!(xe > 0) && !(ins > 0)) { alert('Заполните ХЕ или дозу инсулина в записи.'); return; }
+    if (simOn) {                         // повторный клик — выключить
+      simOn = false;
+      scVirtual = [];
+      renderBgChart();
+      renderJournalChart(jLastEntries, 'jChart', scVirtual);
+      updateSimBtn();
+      return;
+    }
+    setVal('simXe', xe > 0 ? fmt(xe) : '');
+    setVal('simIns', ins > 0 ? fmt(ins) : '');
+    setVal('simMode', getVal('jMode') || 'normal');
+    setVal('simExt', '2');
+    simOn = true;
+    applySimInputs();
+    renderJournalChart(jLastEntries, 'jChart', scVirtual);
   }
 
   // Применяет значения полей моделирования к сценарию (вызывается и при ручной правке)
@@ -3833,9 +3858,11 @@
   // svgId: куда рисовать ('jChart' — журнал, 'bgChart' — Монитор: график тот же)
   function renderJournalChart(entries, svgId, virtualEntries) {
     // virtualEntries — сценарные записи моделирования: участвуют в расчёте
-    // прогноза и рисуются маркерами, но не сохраняются и не отправляются
-    var simEntries = virtualEntries && virtualEntries.length
-      ? entries.concat(virtualEntries) : entries;
+    // прогноза и рисуются маркерами, но не сохраняются и не отправляются.
+    // Если аргумент не передан, а сценарий включён — берём его (график журнала
+    // показывает «Посмотреть прогноз» без ухода со вкладки).
+    var simE = (virtualEntries && virtualEntries.length) ? virtualEntries : (simOn ? scVirtual : null);
+    var simEntries = simE && simE.length ? entries.concat(simE) : entries;
     var svg = document.getElementById(svgId || 'jChart');
     if (!svg) return;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
