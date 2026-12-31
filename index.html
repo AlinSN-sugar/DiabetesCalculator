@@ -543,14 +543,14 @@
 <body>
 <div class="phone">
   <div class="tabs">
-    <button class="tab active" id="tabCalc" onclick="switchTab('calc')">Прогноз</button>
-    <button class="tab" id="tabJournal" onclick="switchTab('journal')">Журнал</button>
+    <button class="tab" id="tabCalc" onclick="switchTab('calc')">Прогноз</button>
+    <button class="tab active" id="tabJournal" onclick="switchTab('journal')">Журнал</button>
     <button class="tab" id="tabFood" onclick="switchTab('food')">Продукты</button>
     <button class="tab" id="tabSettings" onclick="switchTab('settings')" title="Настройки">⚙</button>
   </div>
 
   <!-- ================= ВКЛАДКА КАЛЬКУЛЯТОР ================= -->
-  <div class="view active" id="calcView">
+  <div class="view" id="calcView">
     <!-- плашка: низкий сахар → сколько ХЕ съесть -->
     <div class="low-banner hidden" id="lowBanner"></div>
     <!-- плашка: быстрое снижение → профилактика -->
@@ -646,7 +646,7 @@
   </div>
 
   <!-- ================= ВКЛАДКА ЖУРНАЛ ================= -->
-  <div class="view" id="journalView">
+  <div class="view active" id="journalView">
 
     <!-- график: сахар, еда, инсулин, прогноз — карточка как в Дневнике -->
     <div class="card white bg-card" id="jBgCard">
@@ -704,8 +704,10 @@
       </div>
     </div>
 
-    <button class="j-save" onclick="journalPreviewForecast()" style="background:#eef3ff;border-color:#007AFF;color:#007AFF">👁 Посмотреть прогноз</button>
-    <button class="j-save" onclick="saveJournalEntry()">✓ Записать</button>
+    <div style="display:flex;gap:5px;margin-top:5px">
+      <button class="j-save" onclick="journalPreviewForecast()" style="margin-top:0;flex:1;background:#eef3ff;border-color:#007AFF;color:#007AFF">👁 Посмотреть прогноз</button>
+      <button class="j-save" onclick="saveJournalEntry()" style="margin-top:0;flex:1">✓ Записать</button>
+    </div>
 
     <div class="card white" style="padding-top:6px;padding-bottom:6px">
       <div class="carbs-row" style="padding-top:2px">
