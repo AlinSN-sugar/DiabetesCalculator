@@ -3088,6 +3088,24 @@
     return 'square';                    // медленные — растянутый
   }
 
+  // Решательный слой: болюс на еду не подставляем при гипо-риске. Перекус
+  // при низком или быстро падающем сахаре вводится БЕЗ инсулина — иначе
+  // получаем стекинг на понижении (предгипо 4,6 + авто-доза 0,3 ед = гарантированная
+  // гипо). Условия: активна PLGM-плашка (прогноз гипо за 30 мин), сахар у
+  // порога «низкий» (+1 запас на инерцию), либо падение быстрее 0,03 ммоль/мин
+  // ниже цели+0,5. Ручной ввод не трогаем (jInsManual) — глушим только авто-дозу.
+  function jHypoRisk() {
+    if (!document.getElementById('plgmBanner').classList.contains('hidden'))
+      return { why: 'прогноз гипо за 30 мин' };
+    if (!lastBgData || !lastBgData.length) return null;
+    var mmol = lastBgData[0].sgv / MGDL_PER_MMOL;
+    if (mmol < getHypoWarn() + 1) return { why: 'сахар ' + fmtBg(mmol) + ' — у порога' };
+    var tr = bgTrendPerMin(lastBgData.slice().reverse());
+    if (tr !== null && tr < -0.03 && mmol < (parseNum(getVal('target')) || 6) + 0.5)
+      return { why: 'сахар ' + fmtBg(mmol) + ' и падает' };
+    return null;
+  }
+
   function jAutoXe() {
     var perXe = parseNum(getVal('perXe')) || 12;
     var free = jFreeCarbs();
@@ -3102,10 +3120,12 @@
       setVal('jXe', '');
       if (!jInsManual) setVal('jIns', '');
     }
-    // расчётная доза — в плитку «Инсулин введён», пока поле не заполнено вручную
+    // расчётная доза — в плитку «Инсулин введён», пока поле не заполнено вручную;
+    // при гипо-риске авто-доза не подставляется вовсе (болюс на еду = стекинг)
     var insPerXe = insPerXeMeal(jIso() ? new Date(jIso()) : new Date());
+    var hypoRisk = has ? jHypoRisk() : null;
     if (has && !jInsManual) {
-      setVal('jIns', fmt(total / perXe * insPerXe));
+      setVal('jIns', hypoRisk ? '' : fmt(total / perXe * insPerXe));
     }
     // рекомендуемый режим — пока не выбран вручную
     if (!jModeManual) {
@@ -3129,9 +3149,13 @@
       parts.push('приём из Продуктов: ' + fmt(jAttachCarbs()) + ' г');
     }
     var xe = total / perXe;
+    var tail = ' = ' + fmt(xe * insPerXe) + ' ед (рекомендую)';
+    if (hypoRisk) {
+      parts.push('⚠ ' + hypoRisk.why + ' — болюс на еду НЕ подставляю (гипо-риск)');
+      tail = '; болюс на еду не рекомендую';
+    }
     if (f) f.textContent = parts.join(';  ') + ';  ' +
-      fmt(total) + ' г ÷ ' + perXe + ' = ' + fmt(xe) + ' ХЕ;  ' +
-      fmt(xe) + ' ХЕ × ' + fmt(insPerXe) + ' = ' + fmt(xe * insPerXe) + ' ед (рекомендую)';
+      fmt(total) + ' г ÷ ' + perXe + ' = ' + fmt(xe) + ' ХЕ' + tail;
   }
 
   function jClearFree() {
