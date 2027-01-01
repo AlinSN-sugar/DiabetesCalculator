@@ -498,6 +498,14 @@
     font-size: 13px; line-height: 1.45; color: #000;
   }
   .trend-banner b.trend-xe { font-size: 17px; color: #007AFF; }
+  /* PLGM — предиктивное предупреждение гипо (SmartGuard-lite): красная */
+  .plgm-banner {
+    background: #FFF0EE; box-shadow: inset 0 0 0 1.5px rgba(255,59,48,.45);
+    border-radius: 14px; padding: 10px 12px; margin-bottom: 14px;
+    font-size: 13px; line-height: 1.45; color: #000;
+  }
+  .plgm-banner b.plgm-xe { font-size: 17px; color: #FF3B30; }
+  .plgm-banner .plgm-why { font-size: 11px; color: #8E8E93; }
   /* ---- вкладка Журнал ---- */
   .j-save {
     width: 100%; margin-top: 5px; padding: 8px;
@@ -564,6 +572,8 @@
     <div class="low-banner hidden" id="lowBanner"></div>
     <!-- плашка: быстрое снижение → профилактика -->
     <div class="trend-banner hidden" id="trendBanner"></div>
+    <!-- плашка: PLGM — прогноз гипо в течение 30 мин -->
+    <div class="plgm-banner hidden" id="plgmBanner"></div>
     <!-- текущий сахар с Nightscout -->
     <div class="card white bg-card" id="bgCard">
       <div class="card-title bg-title">🩸 <span class="bg-title-val" id="bgTitleVal">—</span> <span class="bg-trend" id="bgTrend"></span><span class="bg-time" id="bgNote"></span><button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button></div>
@@ -2603,6 +2613,7 @@
           document.getElementById('bgChart').classList.add('hidden');
           hideLowBanner();
           hideTrendBanner();
+          hidePlgmBanner();
           fillBgHeader(null, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
           return;
         }
@@ -2628,6 +2639,7 @@
         document.getElementById('bgChart').classList.add('hidden');
         hideLowBanner();
         hideTrendBanner();
+        hidePlgmBanner();
       });
   }
 
@@ -2724,6 +2736,47 @@
 
   function hideTrendBanner() {
     document.getElementById('trendBanner').classList.add('hidden');
+  }
+
+  // ===== PLGM: предиктивное предупреждение гипо (SmartGuard-lite) =====
+  // Прогноз (основная линия, с учётом еды, инсулина и периодов) опускается
+  // ниже порога в течение 30 минут — предупреждаем заранее, а не по факту
+  // падения. Порог 3,9 ммоль (70 мг/дл, как PLGM 780G), но не ниже
+  // настройки «низкий». Иерархия плашек: текущий гипо — lowBanner,
+  // быстрое снижение — trendBanner, остальное — эта плашка.
+  var PLGM_HORIZON = 30; // мин
+
+  function updatePlgmBanner(fc, now, mmol) {
+    var b = document.getElementById('plgmBanner');
+    if (!fc || fc.length < 2) { b.classList.add('hidden'); return; }
+    if (mmol < getHypoWarn() ||
+        !document.getElementById('trendBanner').classList.contains('hidden')) {
+      b.classList.add('hidden'); return;
+    }
+    var plgmT = Math.max(3.9, getHypoWarn());
+    var minV = null, crossT = null;
+    for (var i = 0; i < fc.length; i++) {
+      var mins = (fc[i].t - now) / 60000;
+      if (mins <= 0 || mins > PLGM_HORIZON) continue;
+      if (minV === null || fc[i].mmol < minV) minV = fc[i].mmol;
+      if (crossT === null && fc[i].mmol < plgmT) crossT = fc[i].t;
+    }
+    if (minV === null || minV >= plgmT) { b.classList.add('hidden'); return; }
+    var minsTo = Math.max(5, Math.round((crossT - now) / 60000));
+    // профилактика: поднять минимум прогноза до 5,5 (как в trendBanner)
+    var need = TREND_GOAL - minV;
+    var xe = need / raisePerXe();
+    xe = Math.max(1, Math.min(2, Math.ceil(xe * 2) / 2));   // 1–2 ХЕ, кратно 0,5
+    var grams = Math.round(xe * (parseNum(getVal('perXe')) || 12));
+    b.innerHTML = '<b>🛑 Гипо через ~' + minsTo + ' мин</b> — съешь ~<b class="plgm-xe">' +
+                  fmt(xe) + ' ХЕ</b> (' + grams + ' г) уже сейчас' +
+                  '<br><span class="plgm-why">минимум прогноза ' + fmtBg(minV) +
+                  ' &lt; ' + fmtBg(plgmT) + ' · с учётом еды, инсулина и периодов</span>';
+    b.classList.remove('hidden');
+  }
+
+  function hidePlgmBanner() {
+    document.getElementById('plgmBanner').classList.add('hidden');
   }
 
   // ================= ЖУРНАЛ: ПРИЁМЫ ПИЩИ И ИНСУЛИН (GitHub) =================
@@ -4281,7 +4334,10 @@
         fc.push({ t: t, mmol: Math.min(Math.max(mmol, 3.3), 35), model: bg, floor: bg < 3.3 });
       }
       forecasts.push(fc);
-      if (!virtualEntries || !virtualEntries.length) jFcCommit(fc, now); // прошедшая часть прежнего прогноза уходит в след; сценарий — мимо следа
+      if (!virtualEntries || !virtualEntries.length) {
+        jFcCommit(fc, now); // прошедшая часть прежнего прогноза уходит в след; сценарий — мимо следа
+        updatePlgmBanner(fc, now, mmolLast); // PLGM-плашка по основной линии
+      }
 
       // ---- прогноз-2: ветка по отклонениям (этап 1, oref0-подход) ----
       // отклонение = фактΔ − модельΔ на каждом интервале сенсора (последние
