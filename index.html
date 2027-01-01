@@ -2834,21 +2834,13 @@
       bAct.classList.add('hidden');
     }
     // --- анти-стекинг ---
-    var showIob = false, tipTxt = '';
+    var showIob = false;
     if (!otherVisible && pred30 !== null && pred30 > target + 1) {
       var tip = (pred30 - target) / isf - iobU; // совет, ед
-      if (tip <= 0) {
-        showIob = true;
-        tipTxt = 'pred30 ' + fmtBg(pred30) + ' · (' + fmtBg(pred30) + '−' +
-                 fmtBg(target) + ')/' + fmt(isf) + ' − ' + fmt(iobU) +
-                 ' IOB = ' + fmt(tip) + ' · пересчёт в ' +
-                 fmtClock(new Date(now + 30 * 60000));
-      }
+      if (tip <= 0) showIob = true;
     }
     if (showIob && bAct.classList.contains('hidden')) {
-      bIob.innerHTML = '<b>⏸ Не колоть</b> · запас ' + fmt(-((pred30 - target) / isf - iobU)) +
-                       ' ед покрывает' +
-                       '<br><span class="plgm-why">' + tipTxt + '</span>';
+      bIob.innerHTML = '<b>⏸ Не колоть</b> · запас ' + fmt(-((pred30 - target) / isf - iobU)) + ' ед';
       bIob.classList.remove('hidden');
     } else {
       bIob.classList.add('hidden');
