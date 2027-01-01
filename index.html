@@ -2488,11 +2488,12 @@
     var total = forecastData.dose * isf; // суммарный размах, ммоль/л
     if (!(total > 0)) return null;
     // длительность усвоения углеводов по GI; двухкомпонентная модель:
-    // 70% на GI-тау + 30% медленный хвост тау ×4 (как в прогнозе Журнала).
+    // 80% на GI-тау + 20% медленный хвост тау ×2 (как в прогнозе Журнала;
+    // калибровка 3.01: было 70/30×4 — смещение −0,8, стало −0,44).
     // Полосы ГИ: 170/260/290 — по эталону Elleri/Hovorka 2013
     // Жирная/белковая еда (флаг 🍟): замедление опорожнения желудка сдвигает
-    // волну вправо — трёхфазное всасывание 65% на GI-тау + 20% хвост ×4 +
-    // 15% длинный хвост ×8 (пик хвоста на 3–5 ч). Числа стартовые —
+    // волну вправо — трёхфазное всасывание 80% на GI-тау + 13% хвост ×2 +
+    // 7% длинный хвост ×4 (пик хвоста на 2–4 ч). Числа стартовые —
     // калибруются по срезам с флагом.
     var gi = forecastData.gi;
     var fat = !!forecastData.fat;
@@ -2508,8 +2509,8 @@
     var tauC = D / 3; // минуты
     function ph(t, tau) { return 1 - (1 + t / tau) * Math.exp(-t / tau); }
     function absorbed(t) {
-      return fat ? 0.65 * ph(t, tauC) + 0.20 * ph(t, tauC * 4) + 0.15 * ph(t, tauC * 8)
-                 : 0.70 * ph(t, tauC) + 0.30 * ph(t, tauC * 4);
+      return fat ? 0.80 * ph(t, tauC) + 0.13 * ph(t, tauC * 2) + 0.07 * ph(t, tauC * 4)
+                 : 0.80 * ph(t, tauC) + 0.20 * ph(t, tauC * 2);
     }
     // нормировка: к концу DIA помпы инсулин полностью отработал
     var gDia = insulinAction((parseNum(getVal('pumpDia')) || 4.5) * 60);
@@ -3815,8 +3816,8 @@
         var first = entries[0].ms;
         var sBase = sugarAt(first - 2 * 60000); if (sBase === null) sBase = pts[0].v;
         // «Ожидание» — та же модель, что и живой прогноз: полосы Ги + двухфазное
-        // всасывание (70% на GI-тау, 30% хвост ×4) и insulinAction с шапкой по
-        // DIA. Ретро-реконструкция от сахара перед первой записью суток.
+        // всасывание (80% на GI-тау, 20% хвост ×2; калибровка 3.01) и insulinAction
+        // с шапкой по DIA. Ретро-реконструкция от сахара перед первой записью суток.
         var gDia = insulinAction((parseNum(getVal('pumpDia')) || 4.5) * 60);
         var perXeV = parseNum(getVal('perXe')) || 12;
         var eff = entries.map(function (e) {
@@ -3828,12 +3829,12 @@
             var tauC = carbTau(gi, grams);
             // флаг «жирная еда» — та же трёхфазная растяжка, что в живом прогнозе
             if (e.fat) {
-              parts.push({ amp: amp * 0.65, tau: tauC });
-              parts.push({ amp: amp * 0.20, tau: tauC * 4 });
-              parts.push({ amp: amp * 0.15, tau: tauC * 8 });
+              parts.push({ amp: amp * 0.80, tau: tauC });
+              parts.push({ amp: amp * 0.13, tau: tauC * 2 });
+              parts.push({ amp: amp * 0.07, tau: tauC * 4 });
             } else {
-              parts.push({ amp: amp * 0.70, tau: tauC });
-              parts.push({ amp: amp * 0.30, tau: tauC * 4 });
+              parts.push({ amp: amp * 0.80, tau: tauC });
+              parts.push({ amp: amp * 0.20, tau: tauC * 2 });
             }
           }
           if (e.ins > 0) parts.push({ insAmp: e.ins * isf });
@@ -4125,21 +4126,23 @@
       if (!(carbAmp > 0) && !(insAmp > 0)) return;
       var gi = (t.gi !== null && t.gi !== undefined) ? t.gi : recordGi(t);
       var grams = (t.grams > 0) ? t.grams : (t.xe || 0) * (parseNum(getVal('perXe')) || 12);
-      // Двухкомпонентное всасывание: ~70% углеводов — на GI-тау (быстрая фаза),
-      // ~30% — медленный хвост с тау ×4 (жиры/белки/сложные у/в дают растянутую
-      // волну). Ночная серия 26–27.12 показала живой хвост 10+ ч: старые 25%/×3
-      // рано «отпускали» топливо и модель спадала раньше факта на +2…+4 ммоль.
+      // Двухкомпонентное всасывание: ~80% углеводов — на GI-тау (быстрая фаза),
+      // ~20% — медленный хвост с тау ×2. Калибровка 3.01 (261 срез, walk-forward
+      // свип): 70/30×4 давало систематику −0,8 ммоль (0–1 ч после еды прогноз
+      // ниже факта, 3–6 ч — выше: волна перекошена назад); 80/20×2 снижает
+      // смещение вдвое (−0,44) и MAE 3,02→2,93. Урок серии 26–27.12 учтён:
+      // хвост ×2, а не ×1,5 (экстремум от ×1,5 почти не отличался).
       // Флаг «жирная еда» (t.fat) сдвигает волну вправо — три фазы:
-      // 65% на GI-тау + 20% хвост ×4 + 15% длинный хвост ×8 (пик на 3–5 ч)
+      // 80% на GI-тау + 13% хвост ×2 + 7% длинный хвост ×4 (пик на 2–4 ч)
       if (carbAmp > 0) {
         var tauC = carbTau(gi, grams);
         if (t.fat) {
-          acting.push({ te: te, carb: carbAmp * 0.65, tau: tauC });
-          acting.push({ te: te, carb: carbAmp * 0.20, tau: tauC * 4 });
-          acting.push({ te: te, carb: carbAmp * 0.15, tau: tauC * 8 });
+          acting.push({ te: te, carb: carbAmp * 0.80, tau: tauC });
+          acting.push({ te: te, carb: carbAmp * 0.13, tau: tauC * 2 });
+          acting.push({ te: te, carb: carbAmp * 0.07, tau: tauC * 4 });
         } else {
-          acting.push({ te: te, carb: carbAmp * 0.70, tau: tauC });
-          acting.push({ te: te, carb: carbAmp * 0.30, tau: tauC * 4 });
+          acting.push({ te: te, carb: carbAmp * 0.80, tau: tauC });
+          acting.push({ te: te, carb: carbAmp * 0.20, tau: tauC * 2 });
         }
       }
       // Режим введения болюса (в моделировании): «растянутый» — вся доза равномерной
@@ -4372,9 +4375,12 @@
           // глубже факта в 66% случаев (средний промах −5,2) → λ 0,5 с 60 мин;
           // горка переоценивается (+4,7) → λ 0,8; короткий горизонт ≤30 мин
           // не трогаем (MAE 1,5 и так хорош).
+          // Калибровка 3.01 (261 срез): оптимум узлов спада [0.40/0.65/0.95],
+          // «плоско» [0.75/1.0/0.55] — n в ячейках мал (45–60), поэтому узлы
+          // спада сдвинуты на полшага к оптимуму, «плоско» не тронуто.
           function b3Lam(dir, mins) {
             var knots = [30, 60, 120];
-            var base = dir < 0 ? [0.75, 0.5, 0.5] : (dir > 0 ? [1, 0.9, 0.8] : [1, 1, 0.9]);
+            var base = dir < 0 ? [0.6, 0.55, 0.7] : (dir > 0 ? [1, 0.9, 0.8] : [1, 1, 0.9]);
             if (mins <= knots[0]) return base[0];
             if (mins >= knots[2]) return base[2];
             for (var ki = 0; ki < knots.length - 1; ki++) {
