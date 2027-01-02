@@ -569,6 +569,40 @@
   .j-tir .n { font-size: 17px; font-weight: 800; }
   .j-tir .t { font-size: 9.5px; color: #8E8E93; }
   .j-del { border: none; background: none; font-size: 15px; cursor: pointer; padding: 4px; }
+
+  /* ================= Ж v.1 — макет журнала «последовательность действий» ================= */
+  #jv1View .jv-events { display: flex; gap: 8px; margin-bottom: 12px; }
+  #jv1View .jv-ev { flex: 1; text-align: center; background: #fff; border: 1.5px dashed #D1D1D6; border-radius: 10px; padding: 8px 0; font-size: 13px; color: #8E8E93; }
+  #jv1View .jv-step { display: flex; gap: 11px; position: relative; padding-bottom: 16px; }
+  #jv1View .jv-step:last-child { padding-bottom: 0; }
+  #jv1View .jv-step::before { content: ''; position: absolute; left: 13px; top: 30px; bottom: 2px; width: 2px; background: #E5E5EA; border-radius: 1px; }
+  #jv1View .jv-step:last-child::before { display: none; }
+  #jv1View .jv-step.done::before { background: #B9E5C9; }
+  #jv1View .jv-n { flex: 0 0 28px; height: 28px; border-radius: 50%; background: #E5E5EA; color: #8E8E93; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; z-index: 1; }
+  #jv1View .jv-step.done .jv-n { background: #34C759; color: #fff; }
+  #jv1View .jv-step.cur .jv-n { background: #007AFF; color: #fff; }
+  #jv1View .jv-body { flex: 1; min-width: 0; }
+  #jv1View .jv-title { font-weight: 700; font-size: 14.5px; margin: 4px 0 8px; }
+  #jv1View .jv-state { font-weight: 400; color: #8E8E93; font-size: 12.5px; margin-left: 6px; }
+  #jv1View .jv-state.ok { color: #34C759; }
+  #jv1View .jv-row { display: flex; gap: 8px; }
+  #jv1View .jv-row > * { flex: 1; }
+  #jv1View .jv-fld label { display: block; font-size: 11.5px; color: #8E8E93; margin: 0 0 3px 2px; }
+  #jv1View .jv-fld input { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; color: #1c1c1e; outline: none; }
+  #jv1View .jv-fld input:focus { border-color: #007AFF; }
+  #jv1View .jv-chips { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 8px; }
+  #jv1View .jv-chip { border: 1.5px solid #E5E5EA; background: #F7F7FA; border-radius: 16px; padding: 5px 11px; font-size: 13px; }
+  #jv1View .jv-chip.on { border-color: #007AFF; background: #EAF3FF; color: #007AFF; font-weight: 600; }
+  #jv1View .jv-seg { display: flex; background: #E3E3E8; border-radius: 9px; padding: 2px; }
+  #jv1View .jv-seg div { flex: 1; text-align: center; padding: 6px 0; font-size: 13px; border-radius: 7px; color: #8E8E93; }
+  #jv1View .jv-seg div.on { background: #fff; color: #1c1c1e; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+  #jv1View .jv-hint { margin-top: 8px; background: #F0F7F1; border: 1px solid #CFE8D6; color: #1E7A38; border-radius: 9px; padding: 7px 10px; font-size: 13px; }
+  #jv1View .jv-hint.warn { background: #FDF2F0; border-color: #F5CFC9; color: #B8321F; }
+  #jv1View .jv-action { position: sticky; bottom: 10px; display: flex; gap: 8px; background: rgba(242,242,247,.92); backdrop-filter: blur(6px); padding: 9px 0; border-radius: 14px; z-index: 5; }
+  #jv1View .jv-action button { font: inherit; border: none; border-radius: 12px; padding: 13px 0; font-size: 15.5px; font-weight: 700; width: 100%; }
+  #jv1View .jv-prev { background: #EAF3FF; color: #007AFF; }
+  #jv1View .jv-save { background: #007AFF; color: #fff; box-shadow: 0 3px 10px rgba(0,122,255,.35); }
+  #jv1View .jv-mini { font-size: 12px; color: #8E8E93; margin: 6px 2px 0; }
 </style>
 </head>
 <body>
@@ -577,6 +611,7 @@
     <button class="tab" id="tabCalc" onclick="switchTab('calc')">Прогноз</button>
     <button class="tab active" id="tabJournal" onclick="switchTab('journal')">Журнал</button>
     <button class="tab" id="tabFood" onclick="switchTab('food')">Продукты</button>
+    <button class="tab" id="tabJv1" onclick="switchTab('jv1')" title="Журнал v.1 — макет">Ж v.1</button>
     <button class="tab" id="tabSettings" onclick="switchTab('settings')" title="Настройки">⚙</button>
   </div>
 
@@ -799,6 +834,79 @@
         </div>
         <div class="note" id="jStatsNote">считаю…</div>
       </div>
+    </div>
+  </div>
+
+  <!-- ================= ВКЛАДКА Ж v.1 (макет: последовательность действий) ================= -->
+  <div class="view" id="jv1View">
+    <div class="note" style="margin-bottom:10px">Макет «Журнал 2.0» — порядок шагов = порядок действий. Не считает и не записывает.</div>
+
+    <!-- редкие события — вне основного потока записи -->
+    <div class="jv-events">
+      <div class="jv-ev">＋ 🏃 Нагрузка</div>
+      <div class="jv-ev">＋ 🤒 Стресс / болезнь</div>
+    </div>
+
+    <div class="card white">
+      <!-- ШАГ 1: что -->
+      <div class="jv-step done">
+        <div class="jv-n">✓</div>
+        <div class="jv-body">
+          <div class="jv-title">Что съел <span class="jv-state ok">каша 2 ХЕ</span></div>
+          <div class="jv-row">
+            <div class="jv-fld"><label>ХЕ</label><input value="2"></div>
+            <div class="jv-fld"><label>Вес, г</label><input placeholder="авто"></div>
+            <div class="jv-fld"><label>ГИ</label><input placeholder="авто"></div>
+          </div>
+          <div class="jv-chips">
+            <span class="jv-chip on">🍲 каша 2 ХЕ</span>
+            <span class="jv-chip">🍎 яблоко 1</span>
+            <span class="jv-chip">🍞 хлеб 1</span>
+            <span class="jv-chip">найти…</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ШАГ 2: когда (по умолчанию — сейчас; пикеры только при «Другое время») -->
+      <div class="jv-step cur">
+        <div class="jv-n">2</div>
+        <div class="jv-body">
+          <div class="jv-title">Когда <span class="jv-state">по умолчанию — сейчас</span></div>
+          <div class="jv-seg"><div class="on">Сейчас</div><div>Другое время</div></div>
+        </div>
+      </div>
+
+      <!-- ШАГ 3: инсулин -->
+      <div class="jv-step">
+        <div class="jv-n">3</div>
+        <div class="jv-body">
+          <div class="jv-title">Инсулин <span class="jv-state">можно позже</span></div>
+          <div class="jv-row">
+            <div class="jv-fld"><label>Ед</label><input value="1.4"></div>
+            <div class="jv-fld" style="flex:1.6"><label>Режим</label>
+              <div class="jv-seg" style="margin-top:1px"><div class="on">обычный</div><div>растянутый</div></div>
+            </div>
+          </div>
+          <div class="jv-hint">💡 Рекомендация: <b>1,4 ед</b> (2 ХЕ × 0,7, вечер)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- липкая панель действия -->
+    <div class="jv-action">
+      <button class="jv-prev">👁 Посмотреть прогноз</button>
+      <button class="jv-save">✓ Записать</button>
+    </div>
+    <div class="jv-mini">Кнопка всегда внизу — не нужно прокручивать, чтобы записать.</div>
+
+    <div class="card white" style="margin-top:12px">
+      <div class="card-title">📋 Записи <span class="jv-state">· сегодня 14</span></div>
+      <div class="jv-mini">12:45 · каша 2 ХЕ · 1,4 ед &nbsp;|&nbsp; 12:34 · 2 ед (подкол) &nbsp;|&nbsp; 12:00 · 0,3 ХЕ</div>
+    </div>
+
+    <div class="card white">
+      <div class="card-title">📊 Анализ за сутки</div>
+      <div class="jv-mini">ср. 9,5 · в диапазоне 60% · ночь высокая (12,6)</div>
     </div>
   </div>
 
@@ -1408,7 +1516,7 @@
 
   // ================= ВКЛАДКИ =================
   function switchTab(name) {
-    ['calc', 'food', 'journal', 'settings'].forEach(function (n) {
+    ['calc', 'food', 'journal', 'jv1', 'settings'].forEach(function (n) {
       document.getElementById(n + 'View').classList.toggle('active', name === n);
       document.getElementById('tab' + n.charAt(0).toUpperCase() + n.slice(1)).classList.toggle('active', name === n);
     });
