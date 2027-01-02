@@ -635,10 +635,11 @@
   <div class="tabs">
     <!-- Прогноз скрыт, но не удалён: вернуть — убрать style="display:none" -->
     <button class="tab" id="tabCalc" onclick="switchTab('calc')" style="display:none">Прогноз</button>
-    <button class="tab active" id="tabJournal" onclick="switchTab('journal')">Главная</button>
-    <!-- «Продукты» перенесены в конец beta: вкладка скрыта, код сохранён (вернуть — убрать display:none) -->
+    <!-- «Главная» скрыта (beta — рабочая вкладка со всем содержимым); вернуть — убрать display:none -->
+    <button class="tab active" id="tabJournal" onclick="switchTab('journal')" style="display:none">Главная</button>
     <button class="tab" id="tabFood" onclick="switchTab('food')" style="display:none">Продукты</button>
-    <button class="tab" id="tabJv1" onclick="switchTab('jv1')" title="Ж v.1 — пробная вкладка">beta</button>
+    <!-- beta — единственная видимая вкладка, подпись убрана (текст пустой, имя в подсказке) -->
+    <button class="tab" id="tabJv1" onclick="switchTab('jv1')" title="beta" aria-label="beta"></button>
     <button class="tab" id="tabSettings" onclick="switchTab('settings')" title="Настройки (перенесены в beta)" style="display:none">⚙</button>
   </div>
 
@@ -742,8 +743,8 @@
     </div>
   </div>
 
-  <!-- ================= ВКЛАДКА ЖУРНАЛ ================= -->
-  <div class="view active" id="journalView">
+  <!-- ================= ВКЛАДКА ЖУРНАЛ (скрыта: содержимое продублировано в beta) ================= -->
+  <div class="view" id="journalView">
 
     <!-- график: сахар, еда, инсулин, прогноз — карточка как в Дневнике -->
     <div class="card white bg-card" id="jBgCard">
@@ -865,7 +866,8 @@
   </div>
 
   <!-- ================= ВКЛАДКА Ж v.1 (пробная форма: последовательность действий) ================= -->
-  <div class="view" id="jv1View">
+  <!-- ================= ВКЛАДКА beta (стартовая) ================= -->
+  <div class="view active" id="jv1View">
     <!-- те же предупреждения, что на Калькуляторе: зеркало плашек обновляется при каждом срезе -->
     <div class="low-banner hidden" id="jvLowBanner"></div>
     <div class="trend-banner hidden" id="jvTrendBanner"></div>
@@ -5775,6 +5777,7 @@
     renderJAttach();
   })();
   loadJournal(); // записи, даты смены и настройки — из журнала (токен уже восстановлен)
+  switchTab('jv1'); // beta — стартовая вкладка (прорисовать график и списки)
   // Обновляем сахар каждые 2 минуты
   setInterval(refreshBg, 2 * 60 * 1000);
   // При смене временного интервала «Инсулина на 1 ХЕ» пересчитываем сами
