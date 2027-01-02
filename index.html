@@ -618,8 +618,9 @@
   #jv1View .jv-action + .jv-action { margin-top: 0; } /* вторая строка следует сразу: зазор даёт паддинг первой */
   #jv1View .jv-action button { font: inherit; border: 1px solid rgba(0,0,0,.14); border-radius: 12px; padding: 12px 4px; font-size: 14px; font-weight: 700; white-space: nowrap; }
   #jv1View .jv-prev { flex: 1; background: #EAF3FF; color: #007AFF; border-color: rgba(0,122,255,.35); }
-  #jv1View .jv-save { flex: 1; background: #007AFF; color: #fff; border-color: rgba(0,90,190,.5); box-shadow: 0 3px 10px rgba(0,122,255,.35); }
-  #jv1View .jv-reset { flex: 1; background: #E5E5EA; color: #8E8E93; padding: 12px 14px; border-color: rgba(0,0,0,.18); }
+  #jv1View .jv-save { flex: 1; background: #E5E5EA; color: #8E8E93; border-color: rgba(0,0,0,.14); box-shadow: none; transition: background .2s, color .2s; }
+  #jv1View .jv-save.ready { background: #34C759; color: #fff; border-color: rgba(22,101,52,.5); box-shadow: 0 3px 10px rgba(52,199,89,.35); } /* все шаги заполнены */
+  #jv1View .jv-reset { flex: 1; background: #FFF4E5; color: #C77700; padding: 12px 14px; border-color: rgba(255,149,0,.45); } /* оранжевый — «снести всё» */
   #jv1View .jv-mini { font-size: 12px; color: #8E8E93; margin: 6px 2px 0; }
   /* единые высоты и зазоры: кнопки панели и свёрнутые карточки = 45px, зазор 8px */
   #jv1View .jv-fold { min-height: 45px; display: flex; flex-direction: column; justify-content: center; }
@@ -3694,6 +3695,12 @@
     jvSum(2, insNow > 0 ? fmt(insNow) + ' ед' : '—', insNow > 0);
     jvSum(3, jvPeriodKind ? PERIOD_LABELS[jvPeriodKind] + ' · ' + durLabel(jvPeriodDur) : '—', !!jvPeriodKind);
     jvSum(4, (jvWhen === 'other' && getVal('jvDate')) ? (getVal('jvDate') + ' ' + (getVal('jvTime') || '')) : 'Сейчас', jvWhen === 'other');
+    // «Записать»: зелёная, когда заполнены все шаги 1–4; иначе серая
+    var allDone = xe > 0 &&
+                  (parseNum(getVal('jvIns')) || 0) > 0 &&
+                  (jvWhen !== 'other' || !!getVal('jvDate'));
+    // шаг 4 «Сейчас» считается заполненным всегда; «Другое время» — при выбранной дате
+    document.getElementById('jvSaveBtn').classList.toggle('ready', allDone);
   }
   function jvSum(n, text, ok) {
     var el = document.getElementById('jvSum' + n);
