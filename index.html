@@ -615,7 +615,7 @@
   #jv1View .jv-hint.warn { background: #FDF2F0; border-color: #F5CFC9; color: #B8321F; }
   #jv1View select { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; color: #1c1c1e; outline: none; }
   #jv1View .jv-action { position: sticky; bottom: 20px; display: flex; gap: 8px; background: rgba(242,242,247,.92); backdrop-filter: blur(6px); padding: 8px 0; border-radius: 14px; z-index: 5; }
-  #jv1View .jv-action + .jv-action { margin-top: -8px; } /* вторая строка — тот же фон без двойного зазора */
+  #jv1View .jv-action + .jv-action { margin-top: 0; } /* вторая строка следует сразу: зазор даёт паддинг первой */
   #jv1View .jv-action button { font: inherit; border: 1px solid rgba(0,0,0,.14); border-radius: 12px; padding: 12px 4px; font-size: 14px; font-weight: 700; white-space: nowrap; }
   #jv1View .jv-prev { flex: 1; background: #EAF3FF; color: #007AFF; border-color: rgba(0,122,255,.35); }
   #jv1View .jv-save { flex: 1; background: #007AFF; color: #fff; border-color: rgba(0,90,190,.5); box-shadow: 0 3px 10px rgba(0,122,255,.35); }
