@@ -4249,6 +4249,11 @@
     });
     var todayKey = jFoldKey(new Date());
     var foldMap = jFoldMap();
+    // «Сегодня» открыто по умолчанию: свёрнутое состояние для сегодняшнего дня не сохраняем
+    if (foldMap[todayKey]) {
+      delete foldMap[todayKey];
+      try { localStorage.setItem('jDayFold', JSON.stringify(foldMap)); } catch (e) {}
+    }
     var html = '';
     groups.forEach(function (g) {
       // по умолчанию развёрнут только сегодняшний день
