@@ -587,6 +587,7 @@
   #jv1View .jv-state.ok { color: #34C759; }
   #jv1View .jv-row { display: flex; gap: 8px; }
   #jv1View .jv-row > * { flex: 1; }
+  #jv1View .jv-row.hidden { display: none; } /* специфичность id перебивает .hidden — гасим явно */
   #jv1View .jv-fld label { display: block; font-size: 11.5px; color: #8E8E93; margin: 0 0 3px 2px; }
   #jv1View .jv-fld input { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; color: #1c1c1e; outline: none; }
   #jv1View .jv-fld input:focus { border-color: #007AFF; }
@@ -842,6 +843,12 @@
 
   <!-- ================= ВКЛАДКА Ж v.1 (пробная форма: последовательность действий) ================= -->
   <div class="view" id="jv1View">
+    <!-- график: тот же, что в Журнале — факт, прогноз, сценарий предпросмотра -->
+    <div class="card white bg-card" id="jvBgCard">
+      <div class="card-title bg-title">🩸 <span class="bg-title-val" id="jvBgTitleVal">—</span> <span class="bg-trend" id="jvBgTrend"></span><span class="bg-time" id="jvBgNote"></span><button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button></div>
+      <svg id="jvChart" class="bg-chart hidden"></svg>
+    </div>
+    <div class="note" style="margin:8px 2px 6px">🟠 приём пищи · 🔵 инсулин · <span style="color:#FF3B30">– –</span> прогноз · <span style="color:#AF52DE">—</span> beta прогноз</div>
     <div class="note" style="margin-bottom:10px">Пробная форма — пишет в тот же журнал, что и вкладка «Журнал» (порядок: еда → когда → инсулин).</div>
 
     <!-- редкие события — вне основного потока записи (открывают период в Журнале) -->
@@ -911,7 +918,7 @@
       <button class="jv-prev" onclick="jvPreview()">👁 Посмотреть прогноз</button>
       <button class="jv-save" id="jvSaveBtn" onclick="jvSave()">✓ Записать</button>
     </div>
-    <div class="jv-mini">Прогноз откроется на графике вкладки «Журнал».</div>
+    <div class="jv-mini">Прогноз — на графике сверху. Повторный клик по «Посмотреть прогноз» выключает сценарий.</div>
 
     <div class="card white" style="margin-top:12px">
       <div class="card-title" onclick="toggleJList()">📋 Записи <span class="jv-state" id="jvListN"></span> <span class="jv-state">· полный список — на вкладке «Журнал»</span></div>
@@ -2770,6 +2777,10 @@
         journalBgData = bgMerge(journalBgData, data);
         renderBgChart(); // Монитор: тот же график Журнала — рисуем уже по обновлённой истории
         fillBgHeader(data, 'jBgCard', 'jBgTitleVal', 'jBgTrend', 'jBgNote');
+        if (document.getElementById('jv1View').classList.contains('active')) {
+          fillBgHeader(data, 'jvBgCard', 'jvBgTitleVal', 'jvBgTrend', 'jvBgNote');
+          renderJournalChart(jLastEntries, 'jvChart', scVirtual);
+        }
         if (document.getElementById('journalView').classList.contains('active')) {
           renderJournalChart(jLastEntries);
         }
@@ -3532,9 +3543,19 @@
     var xe = jvXeTotal(), ins = parseNum(getVal('jvIns')) || 0;
     if (!(xe > 0) && !(ins > 0)) { alert('Заполните ХЕ или дозу инсулина.'); return; }
     jvMirror();
-    switchTab('journal');
-    if (simOn) { simOn = false; scVirtual = []; } // предпросмотр всегда включает сценарий заново
-    journalPreviewForecast(); // график строится на вкладке «Журнал»
+    // повторный клик — выключить сценарий (как в Журнале)
+    if (simOn) {
+      simOn = false; scVirtual = [];
+      renderJournalChart(jLastEntries, 'jvChart', scVirtual);
+      return;
+    }
+    setVal('simXe', xe > 0 ? fmt(xe) : '');
+    setVal('simIns', ins > 0 ? fmt(ins) : '');
+    setVal('simMode', jvSegVal('jvModeSeg') || 'normal');
+    setVal('simExt', '2');
+    simOn = true;
+    applySimInputs();
+    renderJournalChart(jLastEntries, 'jvChart', scVirtual); // прогноз здесь же, без прыжка на «Журнал»
   }
   function pickJvProduct(name, carbs, gi, fat) {
     setVal('jvCarbs', fmt(carbs));
@@ -3612,6 +3633,9 @@
       ' · в диапазоне: ' + pc(inR) + ' · выше 10: ' + pc(high);
   }
   function jvOpen() {
+    // график: шапка сахара + тот же график журнала (факт + прогноз + сценарий)
+    fillBgHeader(lastBgData, 'jvBgCard', 'jvBgTitleVal', 'jvBgTrend', 'jvBgNote');
+    renderJournalChart(jLastEntries, 'jvChart', scVirtual);
     jvMini();
     jvRenderChips();
     jvCalc();
