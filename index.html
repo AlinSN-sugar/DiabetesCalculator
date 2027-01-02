@@ -601,6 +601,7 @@
   #jv1View .jv-seg div.on { background: #fff; color: #1c1c1e; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
   #jv1View .jv-hint { margin-top: 8px; background: #F0F7F1; border: 1px solid #CFE8D6; color: #1E7A38; border-radius: 9px; padding: 7px 10px; font-size: 13px; }
   #jv1View .jv-hint.warn { background: #FDF2F0; border-color: #F5CFC9; color: #B8321F; }
+  #jv1View select { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; color: #1c1c1e; outline: none; }
   #jv1View .jv-action { position: sticky; bottom: 10px; display: flex; gap: 8px; background: rgba(242,242,247,.92); backdrop-filter: blur(6px); padding: 9px 0; border-radius: 14px; z-index: 5; }
   #jv1View .jv-action button { font: inherit; border: none; border-radius: 12px; padding: 13px 0; font-size: 15.5px; font-weight: 700; width: 100%; }
   #jv1View .jv-prev { background: #EAF3FF; color: #007AFF; }
@@ -852,12 +853,6 @@
     </div>
     <div class="note" style="margin:8px 2px 10px">🟠 приём пищи · 🔵 инсулин · <span style="color:#FF3B30">– –</span> прогноз · <span style="color:#AF52DE">—</span> beta прогноз</div>
 
-    <!-- редкие события — вне основного потока записи (открывают период в Журнале) -->
-    <div class="jv-events">
-      <div class="jv-ev" onclick="switchTab('journal');openPeriodForm('act')">＋ 🏃 Нагрузка</div>
-      <div class="jv-ev" onclick="switchTab('journal');openPeriodForm('stress')">＋ 🤒 Стресс / болезнь</div>
-    </div>
-
     <div class="card white">
       <!-- ШАГ 1: что (поиск продуктов — в строке заголовка) -->
       <div class="jv-step done" id="jvStep1">
@@ -911,6 +906,35 @@
             </div>
           </div>
           <div class="jv-hint" id="jvHint" style="display:none"></div>
+        </div>
+      </div>
+
+      <!-- ШАГ 4: события дня — нагрузка / стресс (периоды, как в Журнале) -->
+      <div class="jv-step" id="jvStep4">
+        <div class="jv-n">4</div>
+        <div class="jv-body">
+          <div class="jv-titlerow">
+            <span class="jv-title" style="margin:0;white-space:nowrap">Событие</span>
+            <div class="jv-seg" id="jvPeriodSeg" style="flex:1">
+              <div class="on" data-v="">—</div><div data-v="act">🏃 Нагрузка</div><div data-v="stress">🤒 Стресс/болезнь</div>
+            </div>
+          </div>
+          <div class="jv-row hidden" id="jvPeriodRow" style="margin-top:8px">
+            <div class="jv-fld"><label>Длительность</label>
+              <select id="jvDur">
+                <option value="30">30 мин</option>
+                <option value="60" selected>1 ч</option>
+                <option value="90">1,5 ч</option>
+                <option value="120">2 ч</option>
+                <option value="150">2,5 ч</option>
+                <option value="180">3 ч</option>
+                <option value="1440">весь день</option>
+              </select>
+            </div>
+            <div class="jv-fld" style="flex:2;align-self:end">
+              <div class="jv-mini" id="jvPeriodNote" style="margin:0 2px 9px"></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -3453,6 +3477,23 @@
   // jCarbs/…) и переиспользует те же saveJournalEntry / journalPreviewForecast /
   // jHypoRisk / jRecommended. Порядок шагов = порядок действий: еда → когда → доза.
   var jvPicked = null, jvInsManual = false, jvWhen = 'now';
+  var jvPeriodKind = '', jvPeriodDur = 60; // шаг 4: событие дня (период)
+
+  function jvPeriodVirtual() { // сценарная запись периода для «Посмотреть прогноз»
+    if (!jvPeriodKind) return null;
+    var iso = jvTimeIso();
+    if (!iso) return null;
+    return { id: 'pv-sim', created_at: iso, type: 'period', period: jvPeriodKind,
+             durMin: jvPeriodDur, xe: null, ins: null, mode: null, items: [], virtual: true };
+  }
+  function jvPeriodNote() {
+    var n = document.getElementById('jvPeriodNote');
+    if (!jvPeriodKind) { n.textContent = ''; return; }
+    var iso = jvTimeIso();
+    var future = iso && new Date(iso).getTime() > Date.now();
+    n.textContent = PERIOD_LABELS[jvPeriodKind] + ' · ' + durLabel(jvPeriodDur) +
+      (future ? ' · план' : ' · будет учтено в прогнозе');
+  }
 
   function jvSegVal(id) {
     var on = document.getElementById(id).querySelector('.on');
@@ -3504,6 +3545,8 @@
   function jvCalc() {
     var xe = jvXeTotal();
     document.getElementById('jvStep1').classList.toggle('done', xe > 0); // ✓ зеленеет, когда есть еда
+    document.getElementById('jvStep4').classList.toggle('done', !!jvPeriodKind);
+    jvPeriodNote();
     var hint = document.getElementById('jvHint');
     var insEl = document.getElementById('jvIns');
     if (xe <= 0) {
@@ -3530,6 +3573,15 @@
       hint.innerHTML = '💡 Рекомендация: <b>' + fmt(rec) + ' ед</b> (' + fmt(xe) + ' ХЕ × ' + fmt(coef) + ')';
     }
   }
+  function jvMirrorTime() { // время записи → боевая форма (общее для еды и периода)
+    if (jvWhen === 'other' && getVal('jvDate')) {
+      setVal('jDate', getVal('jvDate'));
+      setVal('jTime', getVal('jvTime') || '00:00');
+      jTimeTouched = true; // задним числом — больше не автозаменяем
+    } else {
+      jTimeNow();
+    }
+  }
   // значения формы → боевая форма: единый путь сохранения и прогноза
   function jvMirror() {
     // выбранный, но не добавленный продукт — не терять имя
@@ -3543,28 +3595,33 @@
     setVal('jXe', xe > 0 ? fmt(xe) : '');
     setVal('jIns', getVal('jvIns'));
     setVal('jMode', jvSegVal('jvModeSeg') || 'normal');
-    if (jvWhen === 'other' && getVal('jvDate')) {
-      setVal('jDate', getVal('jvDate'));
-      setVal('jTime', getVal('jvTime') || '00:00');
-      jTimeTouched = true; // задним числом — больше не автозаменяем
-    } else {
-      jTimeNow();
-    }
+    jvMirrorTime();
     jInsManual = true;  // боевая форма не перетирает зеркальные значения
     jModeManual = true;
   }
   function jvSave() {
     var xe = jvXeTotal(), ins = parseNum(getVal('jvIns')) || 0;
-    if (!(xe > 0) && !(ins > 0)) { alert('Укажите хотя бы что-то одно: ХЕ или дозу инсулина.'); return; }
+    if (!(xe > 0) && !(ins > 0) && !jvPeriodKind) { alert('Укажите хотя бы что-то: ХЕ, дозу или событие.'); return; }
     if (!ghToken()) { alert('Введите токен GitHub — без него нельзя записывать в хранилище.'); return; }
-    jvMirror();
-    // корзина Ж v.1 → корзина боевой формы: saveJournalEntry включит её в items
-    jBasket = jBasket.concat(jvBasket);
-    jvBasket = [];
-    renderJvBasket();
     var btn = document.getElementById('jvSaveBtn');
     btn.disabled = true; btn.textContent = 'записываю…';
-    saveJournalEntry(); // очистка и перезагрузка — в его .then → jvAfterSave
+    // событие дня — тем же механизмом, что в Журнале (период в очередь + экран)
+    if (jvPeriodKind) {
+      jvMirrorTime();
+      setVal('pDur', String(jvPeriodDur));
+      pKind = jvPeriodKind;
+      savePeriodEntry(); // сам закрывает форму и уводит запись в очередь
+    }
+    if (xe > 0 || ins > 0) {
+      jvMirror();
+      // корзина Ж v.1 → корзина боевой формы: saveJournalEntry включит её в items
+      jBasket = jBasket.concat(jvBasket);
+      jvBasket = [];
+      renderJvBasket();
+      saveJournalEntry(); // очистка и перезагрузка — в его .then → jvAfterSave
+    } else {
+      jvAfterSave(); // только период — еды не было
+    }
   }
   function jvAfterSave() {
     var btn = document.getElementById('jvSaveBtn');
@@ -3573,26 +3630,33 @@
     jvPicked = null; jvInsManual = false;
     jvBasket = [];
     renderJvBasket();
+    // событие дня — на «—» после записи
+    jvPeriodKind = '';
+    var pseg = document.getElementById('jvPeriodSeg');
+    Array.prototype.forEach.call(pseg.children, function (x) { x.classList.toggle('on', x.getAttribute('data-v') === ''); });
+    document.getElementById('jvPeriodRow').classList.add('hidden');
     document.getElementById('jvHint').style.display = 'none';
     jvCalc();
     jvMini();
   }
   function jvPreview() {
     var xe = jvXeTotal(), ins = parseNum(getVal('jvIns')) || 0;
-    if (!(xe > 0) && !(ins > 0)) { alert('Заполните ХЕ или дозу инсулина.'); return; }
-    jvMirror();
+    var pv = jvPeriodVirtual();
+    if (!(xe > 0) && !(ins > 0) && !pv) { alert('Заполните ХЕ, дозу или выберите событие.'); return; }
     // повторный клик — выключить сценарий (как в Журнале)
     if (simOn) {
       simOn = false; scVirtual = [];
       renderJournalChart(jLastEntries, 'jvChart', scVirtual);
       return;
     }
+    jvMirror(); // еда/доза → боевая форма
     setVal('simXe', xe > 0 ? fmt(xe) : '');
     setVal('simIns', ins > 0 ? fmt(ins) : '');
     setVal('simMode', jvSegVal('jvModeSeg') || 'normal');
     setVal('simExt', '2');
     simOn = true;
     applySimInputs();
+    if (pv) scVirtual.push(pv); // событие дня — в тот же сценарий
     renderJournalChart(jLastEntries, 'jvChart', scVirtual); // прогноз здесь же, без прыжка на «Журнал»
   }
   function pickJvProduct(name, carbs, gi, fat) {
@@ -3662,6 +3726,11 @@
         setVal('jvTime', ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2));
       }
       jvCalc();
+    }], ['jvPeriodSeg', function (v) { // шаг 4: событие дня
+      jvPeriodKind = v;
+      jvPeriodDur = parseInt(getVal('jvDur'), 10) || 60;
+      document.getElementById('jvPeriodRow').classList.toggle('hidden', !v);
+      jvCalc();
     }], ['jvModeSeg', function () {}]].forEach(function (p) {
       var seg = document.getElementById(p[0]);
       Array.prototype.forEach.call(seg.children, function (d) {
@@ -3676,6 +3745,10 @@
       renderList(); // тот же механизм списков, что в Журнале/Мониторе
       var q = this.value.trim();
       document.getElementById('jvPlist').classList.toggle('hidden', !q);
+    });
+    document.getElementById('jvDur').addEventListener('change', function () {
+      jvPeriodDur = parseInt(getVal('jvDur'), 10) || 60;
+      jvPeriodNote();
     });
     ['jvDate', 'jvTime'].forEach(function (id) {
       document.getElementById(id).addEventListener('input', jvCalc);
