@@ -870,14 +870,15 @@
               <div id="jvPlist" class="jv-acdrop hidden"></div>
             </div>
           </div>
-          <div class="jv-row" style="margin-top:8px">
-            <div class="jv-fld"><label>Углеводов в 100 г</label><input id="jvCarbs" type="text" inputmode="decimal" placeholder="—"></div>
-            <div class="jv-fld"><label>Вес порции, г</label><input id="jvWeight" type="text" inputmode="decimal" placeholder="—"></div>
-            <div class="jv-fld"><label>ГИ 0–100 (необяз.)</label><input id="jvGi" type="text" inputmode="decimal" placeholder="авто"></div>
+          <!-- тот же ряд, что в Журнале: пилюли-поля с подсказками + ➕ -->
+          <div class="carbs-row carbs3" style="margin-top:8px">
+            <div class="field"><input id="jvCarbs" type="text" inputmode="decimal" placeholder="Углеводов в 100 г, г"></div>
+            <div class="field"><input id="jvWeight" type="text" inputmode="decimal" placeholder="Вес порции, г"></div>
+            <div class="field"><input id="jvGi" type="text" inputmode="decimal" placeholder="ГИ 0–100 (необяз.)"></div>
             <button class="add-basket" onclick="jvAddBasket()" title="Добавить в корзину">➕</button>
           </div>
-          <div class="jv-row" style="margin-top:6px">
-            <div class="jv-fld" style="flex:0 0 46%"><label>или ХЕ напрямую</label><input id="jvXe" type="text" inputmode="decimal" placeholder="—"></div>
+          <div class="carbs-row" style="margin-top:6px">
+            <div class="field"><input id="jvXe" type="text" inputmode="decimal" placeholder="или ХЕ напрямую (когда состав не важен)"></div>
           </div>
           <!-- корзина: несколько продуктов в одной записи -->
           <div id="jvBasket"></div>
