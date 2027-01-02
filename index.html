@@ -620,6 +620,9 @@
   #jv1View .jv-save { flex: 1; background: #007AFF; color: #fff; box-shadow: 0 3px 10px rgba(0,122,255,.35); }
   #jv1View .jv-reset { flex: 0 0 auto; background: #E5E5EA; color: #8E8E93; padding: 7px 14px; }
   #jv1View .jv-mini { font-size: 12px; color: #8E8E93; margin: 6px 2px 0; }
+  /* компактные свёрнутые карточки (Записи / Анализ / Продукты) */
+  #jv1View .jv-fold { padding: 6px 12px; }
+  #jv1View .jv-fold .card-title { margin-bottom: 0; font-size: 14px; }
   /* список записей — прокручиваемое окно фиксированной высоты (список дней растёт бесконечно) */
   #jList, #jvList { max-height: 55vh; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 2px; }
   #jv1View #jvSearch { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 4px 10px; line-height: 20px; width: 100%; background: #fff; outline: none; }
@@ -991,16 +994,15 @@
       <button class="jv-save" id="jvSaveBtn" onclick="jvSave()">✓ Записать</button>
       <button class="jv-reset" onclick="jvReset()" title="Очистить форму">Сброс</button>
     </div>
-    <div class="jv-mini">Прогноз — на графике сверху. Повторный клик по «Посмотреть прогноз» выключает сценарий.</div>
 
     <!-- список записей — полный, как на вкладке «Журнал» (сворачивается, состояние — в localStorage jListFold) -->
-    <div class="card white" style="margin-bottom:6px">
+    <div class="card white jv-fold" style="margin-bottom:6px">
       <div class="card-title" style="cursor:pointer" onclick="toggleJList()"><span class="j-chev" id="jvListChev">▸</span> 📜 Записи <button class="meal-clear" onclick="event.stopPropagation(); loadJournal(true)" title="Обновить">🔄</button></div>
       <div id="jvListBody" class="hidden"><div id="jvList"><div class="note">загрузка…</div></div></div>
     </div>
 
     <!-- анализ за сутки — полный, как на вкладке «Журнал» (сворачивается, состояние — в localStorage jStatsFold) -->
-    <div class="card white" style="margin-bottom:6px">
+    <div class="card white jv-fold" style="margin-bottom:6px">
       <div class="card-title" style="cursor:pointer" onclick="toggleJStats()"><span class="j-chev" id="jvStatsChev">▸</span> 📊 Анализ за сутки <button class="meal-clear" onclick="event.stopPropagation(); openDayReport()" title="Отчёт для печати (PDF)">📄</button></div>
       <div id="jvStatsBody" class="hidden">
         <div class="j-tirrow">
@@ -1028,7 +1030,7 @@
     </div>
 
     <!-- поиск и список продуктов (каталог; раскрывающийся список, состояние — в localStorage jFoodFold) -->
-    <div class="card white" style="margin-bottom:6px">
+    <div class="card white jv-fold" style="margin-bottom:6px">
       <div class="card-title" style="cursor:pointer" onclick="toggleFoodCard()"><span class="j-chev" id="jFoodChev">▸</span> 🔍 Продукты</div>
       <div id="jFoodBody" class="hidden">
       <div class="search">
