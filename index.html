@@ -2773,10 +2773,16 @@
       b.classList.add('hidden'); return;
     }
     var plgmT = Math.max(3.9, getHypoWarn());
+    // Недоверие чаше за горизонтом агентов (валидация 02.01): если еда и болюсы
+    // уже кончились, спад держится только на инерции — обещанный минимум за
+    // горизонтом не считаем (фантомные развороты: 38 промахов 5–7 ммоль).
+    // Полностью пустой журнал не глушим: ночью инерция — единственный сигнал.
+    var agentsAlive = fc.agentHorizon && fc.agentHorizon > now;
     var minV = null, crossT = null;
     for (var i = 0; i < fc.length; i++) {
       var mins = (fc[i].t - now) / 60000;
       if (mins <= 0 || mins > PLGM_HORIZON) continue;
+      if (agentsAlive && fc[i].late) continue;
       if (minV === null || fc[i].mmol < minV) minV = fc[i].mmol;
       if (crossT === null && fc[i].mmol < plgmT) crossT = fc[i].t;
     }
@@ -4090,7 +4096,8 @@
       trail.sort(function (a, b) { return a[0] - b[0]; });
       // метка времени обновляется при каждом пересчёте (след убран — churn
       // больше не проблема, а свежий ts нужен монитору для проверки свежести)
-      cur = { ts: now, pts: fc.map(function (p) { return [p.t, Math.round(p.mmol * 100) / 100]; }) };
+      cur = { ts: now, pts: fc.map(function (p) { return [p.t, Math.round(p.mmol * 100) / 100]; }),
+              horizon: fc.agentHorizon || null };
       localStorage.setItem('jFcTrail', JSON.stringify(trail));
       localStorage.setItem('jFcCur', JSON.stringify(cur));
       localStorage.removeItem('jFcHist'); // прежнее хранилище больше не используется
@@ -4409,6 +4416,25 @@
       // Для каждого future момента: остаток углеводов + остаток инсулина + базал + инерция
       var fc = [{ t: now, mmol: mmolLast }];
       var tEnd = now + J_FC_HOURS * 3600 * 1000;
+      // Теоретические пределы (обратный ход 02.01, 305 срезов, calib-bounds.py):
+      // ВЕРХ = сахар + невсосавшиеся углеводы — строгий инвариант (факт выше
+      // лишь в 0,3% точек): инсулин может только снижать, выше «всей еды» линия
+      // подняться не может. ГОРИзОНТ АГЕНТОВ: последний момент с активной едой
+      // (тау×3) или болюсом (DIA) — обещанный разворот позже него оказался
+      // фантомом инерции в 38 случаях из 38 (промахи 5–7 ммоль), поэтому
+      // участок линии за горизонтом рисуется затухающим и не верится PLGM.
+      var diaMin = (parseNum(getVal('pumpDia')) || 4.5) * 60;
+      var agentHorizon = now;
+      allActive.forEach(function (a) {
+        var end = a.carb > 0 ? a.te + a.tau * 3 * 60000
+                             : (a.ins > 0 ? a.te + diaMin * 60000 : 0);
+        if (end > agentHorizon) agentHorizon = end;
+      });
+      // Затухание «вне агентов» включаем не всегда: ночное плато без записей
+      // (агентов нет, наклон ~0) валидация считает точным, а вот инерционные
+      // спуски/подъёмы без агентов — источником фантомных разворотов. Поэтому
+      // при пустом журнале флаг ставится только при существенном тренде.
+      var ghost = agentHorizon > now || Math.abs(trendDiff) > 0.03;
       for (var t = now + 600000; t <= tEnd; t += 600000) {
         var mins = (t - now) / 60000;
         // Необъяснённый тренд несётся вперёд с затуханием скорости:
@@ -4448,11 +4474,18 @@
         // ошибка не накапливается и линия не «проскакивает» мимо модели на спаде
         var prevModel = fc.length > 1 ? fc[fc.length - 1].model : mmolLast;
         var mmol = Math.max(prevModel - 1.5, Math.min(prevModel + 1.5, bg));
+        // Кламп теоретического верха: линия не поднимается выше, чем позволят
+        // ещё не всосавшиеся углеводы (инерция и модель гасятся о границу).
+        // Пугалки вида «из 5,8 до 28,5» (01.01 21:30) здесь отсекаются.
+        var mmolC = Math.min(mmol, mmolLast + totalCarbFuture);
         // Глобальные пределы; флаг floor — модельная точка ЛЕЖИТ на полу:
         // модель посчитала ниже 3.3, дальше — зона неопределённости
         // (реальный сахар там непредсказуем: контррегуляция печени и т.п.)
-        fc.push({ t: t, mmol: Math.min(Math.max(mmol, 3.3), 35), model: bg, floor: bg < 3.3 });
+        // late — точка за горизонтом агентов: агенты кончились, форма линии
+        // держится только на инерции (флаг недоверия, валидация 02.01)
+        fc.push({ t: t, mmol: Math.min(Math.max(mmolC, 3.3), 35), model: bg, floor: bg < 3.3, late: ghost && t > agentHorizon });
       }
+      fc.agentHorizon = agentHorizon;
       forecasts.push(fc);
       if (!virtualEntries || !virtualEntries.length) {
         jFcCommit(fc, now); // прошедшая часть прежнего прогноза уходит в след; сценарий — мимо следа
@@ -4699,23 +4732,39 @@
         if (seg[si].floor) { iFloor = si; break; }
       }
       var solid = iFloor < 0 ? seg : seg.slice(0, iFloor + 1);
-      if (solid.length > 1) {
+      // Затухание за горизонтом агентов (валидация 02.01): после конца еды и
+      // болюсов форма линии держится только на инерции и систематически
+      // даёт фантомные развороты (38 промахов 5–7 ммоль) — рисуем бледнее,
+      // чтобы пугающий хвост не читался как полноценное обещание
+      var iLate = -1;
+      for (var sl = 0; sl < solid.length; sl++) {
+        if (solid[sl].late) { iLate = sl; break; }
+      }
+      var vis = iLate < 0 ? solid : solid.slice(0, iLate + 1);
+      var tail = (iLate >= 0 && iFloor < 0) ? solid.slice(iLate) : null;
+      if (vis.length > 1) {
         svg.appendChild(bgChartEl('polyline', {
-          points: solid.map(function (p) { return X(p.t).toFixed(1) + ',' + Y(p.mmol).toFixed(1); }).join(' '),
+          points: vis.map(function (p) { return X(p.t).toFixed(1) + ',' + Y(p.mmol).toFixed(1); }).join(' '),
           'class': 'bg-forecast'
         }));
-        if (iFloor >= 0) {
-          // подпись у обрыва: «дальше — вне модели», чтобы конец линии
-          // не выглядел как ошибка отрисовки
-          var lastS = solid[solid.length - 1];
-          var lb = bgChartEl('text', {
-            x: Math.min(X(lastS.t) + 4, W - padR - 4), y: Y(lastS.mmol) - 5,
-            'class': 'bg-axis', 'text-anchor': 'start', 'font-size': 9, fill: '#FF3B30',
-            'fill-opacity': .55
-          });
-          lb.textContent = '≤3,3 — вне модели';
-          svg.appendChild(lb);
-        }
+      }
+      if (tail && tail.length > 1) {
+        svg.appendChild(bgChartEl('polyline', {
+          points: tail.map(function (p) { return X(p.t).toFixed(1) + ',' + Y(p.mmol).toFixed(1); }).join(' '),
+          'class': 'bg-forecast', 'stroke-opacity': .25
+        }));
+      }
+      if (iFloor >= 0) {
+        // подпись у обрыва: «дальше — вне модели», чтобы конец линии
+        // не выглядел как ошибка отрисовки
+        var lastS = solid[solid.length - 1];
+        var lb = bgChartEl('text', {
+          x: Math.min(X(lastS.t) + 4, W - padR - 4), y: Y(lastS.mmol) - 5,
+          'class': 'bg-axis', 'text-anchor': 'start', 'font-size': 9, fill: '#FF3B30',
+          'fill-opacity': .55
+        });
+        lb.textContent = '≤3,3 — вне модели';
+        svg.appendChild(lb);
       }
       // экстремумы прогноза от текущего момента: пик роста (красный)
       // и точка спада (синяя); прошлое не размечается
@@ -4734,16 +4783,24 @@
           }
         }
         exts.forEach(function (ex) {
+          var dimmed = !!ex.p.late; // разворот за горизонтом агентов — фантом инерции
           var px = X(ex.p.t), py = Y(ex.p.mmol);
-          svg.appendChild(bgChartEl('line',
+          var ln = bgChartEl('line',
             { x1: px, y1: py, x2: px, y2: H - 12, // до самой оси времени, через полосу маркеров доз
-              'class': ex.max ? 'bg-fc-peak-line' : 'bg-fc-trough-line' }));
-          svg.appendChild(bgChartEl('circle',
-            { cx: px, cy: py, r: 2.5, 'class': ex.max ? 'bg-fc-peak' : 'bg-fc-trough' }));
+              'class': ex.max ? 'bg-fc-peak-line' : 'bg-fc-trough-line' });
+          var cr = bgChartEl('circle',
+            { cx: px, cy: py, r: 2.5, 'class': ex.max ? 'bg-fc-peak' : 'bg-fc-trough' });
           var vt = bgChartEl('text',
             { x: px, y: py < 14 ? py + 13 : py - 4,
               'class': ex.max ? 'bg-fc-peak-txt' : 'bg-fc-trough-txt',
               'text-anchor': 'middle' });
+          if (dimmed) {
+            ln.setAttribute('stroke-opacity', .25);
+            cr.setAttribute('fill-opacity', .3);
+            vt.setAttribute('fill-opacity', .3);
+          }
+          svg.appendChild(ln);
+          svg.appendChild(cr);
           vt.textContent = fmt(ex.p.mmol);
           svg.appendChild(vt);
           var tt = bgChartEl('text',
@@ -5163,6 +5220,7 @@
         var slice = {
           t: tISO, bg: bg,
           fcTs: fresh ? cur.ts : null,
+          fcHorTs: fresh ? (cur.horizon || null) : null,
           fcPts: fresh ? cur.pts : [],
           altTs: fresh ? hyb.ts : null,
           altW: fresh ? (altRaw ? altRaw.w : null) : null,
