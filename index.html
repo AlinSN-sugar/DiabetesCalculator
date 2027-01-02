@@ -849,6 +849,12 @@
 
   <!-- ================= ВКЛАДКА Ж v.1 (пробная форма: последовательность действий) ================= -->
   <div class="view" id="jv1View">
+    <!-- те же предупреждения, что на Калькуляторе: зеркало плашек обновляется при каждом срезе -->
+    <div class="low-banner hidden" id="jvLowBanner"></div>
+    <div class="trend-banner hidden" id="jvTrendBanner"></div>
+    <div class="plgm-banner hidden" id="jvPlgmBanner"></div>
+    <div class="iob-banner hidden" id="jvIobBanner"></div>
+    <div class="act-banner hidden" id="jvActBanner"></div>
     <!-- график: тот же, что в Журнале — факт, прогноз, сценарий предпросмотра -->
     <div class="card white bg-card" id="jvBgCard">
       <div class="card-title bg-title">🩸 <span class="bg-title-val" id="jvBgTitleVal">—</span> <span class="bg-trend" id="jvBgTrend"></span><span class="bg-time" id="jvBgNote"></span><button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button></div>
@@ -3734,6 +3740,18 @@
     jvMini();
     jvCalc();
   }
+  // зеркало предупреждений Калькулятора: те же плашки видно на Ж v.1
+  var JV_BANNERS = [['lowBanner', 'jvLowBanner'], ['trendBanner', 'jvTrendBanner'],
+    ['plgmBanner', 'jvPlgmBanner'], ['iobBanner', 'jvIobBanner'], ['actBanner', 'jvActBanner']];
+  function jvMirrorBanners() {
+    JV_BANNERS.forEach(function (p) {
+      var src = document.getElementById(p[0]), dst = document.getElementById(p[1]);
+      if (!src || !dst) return;
+      if (dst.className !== src.className) dst.className = src.className;
+      if (dst.innerHTML !== src.innerHTML) dst.innerHTML = src.innerHTML;
+    });
+  }
+  setInterval(jvMirrorBanners, 400); // плашки обновляются из нескольких мест кода — копируем следом
   (function () {
     ['jvXe', 'jvCarbs', 'jvWeight', 'jvGi'].forEach(function (id) {
       document.getElementById(id).addEventListener('input', function () {
