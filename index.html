@@ -595,7 +595,7 @@
   #jv1View .jv-fld input { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; color: #1c1c1e; outline: none; }
   #jv1View .jv-fld input:focus { border-color: #007AFF; }
   #jv1View .jv-titlerow { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 8px; }
-  #jv1View .jv-acwrap { position: relative; flex: 1; min-width: 110px; }
+  #jv1View .jv-acwrap { position: relative; flex: 1; min-width: 0; margin-top: 8px; } /* поиск — своей строкой на всю ширину */
   #jv1View .jv-seg { display: flex; background: #E3E3E8; border-radius: 9px; padding: 2px; }
   #jv1View .jv-seg div { flex: 1; text-align: center; padding: 6px 0; font-size: 13px; border-radius: 7px; color: #8E8E93; }
   #jv1View .jv-seg div.on { background: #fff; color: #1c1c1e; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
@@ -606,7 +606,7 @@
   #jv1View .jv-prev { background: #EAF3FF; color: #007AFF; }
   #jv1View .jv-save { background: #007AFF; color: #fff; box-shadow: 0 3px 10px rgba(0,122,255,.35); }
   #jv1View .jv-mini { font-size: 12px; color: #8E8E93; margin: 6px 2px 0; }
-  #jv1View #jvSearch { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 7px 10px; width: 100%; background: #fff; outline: none; }
+  #jv1View #jvSearch { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; outline: none; }
   #jv1View #jvSearch:focus { border-color: #007AFF; }
   #jv1View .jv-acdrop { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; border: 1px solid #E5E5EA; border-radius: 9px; max-height: 230px; overflow: auto; background: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.14); }
 </style>
@@ -864,11 +864,11 @@
         <div class="jv-n">✓</div>
         <div class="jv-body">
           <div class="jv-titlerow">
-            <span class="jv-title" style="margin:0;white-space:nowrap">Что съел <span class="jv-state" id="jvState1"></span></span>
-            <div class="jv-acwrap">
-              <input id="jvSearch" type="text" placeholder="Поиск продукта..." autocomplete="off">
-              <div id="jvPlist" class="jv-acdrop hidden"></div>
-            </div>
+            <span class="jv-title" style="margin:0">Что съел <span class="jv-state" id="jvState1"></span></span>
+          </div>
+          <div class="jv-acwrap">
+            <input id="jvSearch" type="text" placeholder="Поиск продукта..." autocomplete="off">
+            <div id="jvPlist" class="jv-acdrop hidden"></div>
           </div>
           <!-- тот же ряд, что в Журнале: пилюли-поля с подсказками + ➕ -->
           <div class="carbs-row carbs3" style="margin-top:8px">
