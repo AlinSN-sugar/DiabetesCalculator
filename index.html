@@ -581,6 +581,14 @@
   #jv1View .jv-n { flex: 0 0 28px; height: 28px; border-radius: 50%; background: #E5E5EA; color: #8E8E93; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; z-index: 1; }
   #jv1View .jv-step.done .jv-n { background: #34C759; color: #fff; }
   #jv1View .jv-body { flex: 1; min-width: 0; }
+  /* аккордеон: заголовок шага кликабелен, тело сворачивается */
+  #jv1View .jv-wrap { flex: 1; min-width: 0; }
+  #jv1View .jv-acc { display: flex; align-items: center; gap: 8px; height: 28px; padding-bottom: 12px; cursor: pointer; user-select: none; }
+  #jv1View .jv-at { font-weight: 700; font-size: 14.5px; white-space: nowrap; }
+  #jv1View .jv-asum { flex: 1; min-width: 0; text-align: right; color: #8E8E93; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #jv1View .jv-asum.ok { color: #34C759; font-weight: 600; }
+  #jv1View .jv-chev { flex: 0 0 auto; color: #8E8E93; font-size: 12px; transition: transform .15s; }
+  #jv1View .jv-step.open .jv-chev { transform: rotate(90deg); }
   #jv1View .jv-title { font-weight: 700; font-size: 14.5px; margin: 4px 0 8px; }
   #jv1View .jv-state { font-weight: 400; color: #8E8E93; font-size: 12.5px; margin-left: 6px; }
   #jv1View .jv-state.ok { color: #34C759; }
@@ -863,81 +871,109 @@
     <div class="note" style="margin:8px 2px 10px">🟠 приём пищи · 🔵 инсулин · <span style="color:#FF3B30">– –</span> прогноз · <span style="color:#AF52DE">—</span> beta прогноз</div>
 
     <div class="card white">
-      <!-- ШАГ 1: что (поиск продуктов — в строке заголовка) -->
+      <!-- ШАГ 1: выбор углеводов (аккордеон) -->
       <div class="jv-step" id="jvStep1">
         <div class="jv-n">1</div>
-        <div class="jv-body">
-          <div class="jv-acwrap">
-            <input id="jvSearch" type="text" placeholder="Поиск продукта..." autocomplete="off">
-            <div id="jvPlist" class="jv-acdrop hidden"></div>
+        <div class="jv-wrap">
+          <div class="jv-acc" onclick="jvToggle(1)">
+            <span class="jv-at">Выбор углеводов</span>
+            <span class="jv-asum" id="jvSum1">—</span>
+            <span class="jv-chev">▸</span>
           </div>
-          <!-- тот же ряд, что в Журнале: пилюли-поля с подсказками + ➕ -->
-          <div class="carbs-row carbs3" style="margin-top:8px">
-            <div class="field"><input id="jvCarbs" type="text" inputmode="decimal" placeholder="Углеводов в 100 г, г"></div>
-            <div class="field"><input id="jvWeight" type="text" inputmode="decimal" placeholder="Вес порции, г"></div>
-            <div class="field"><input id="jvGi" type="text" inputmode="decimal" placeholder="ГИ 0–100 (необяз.)"></div>
-            <button class="add-basket" onclick="jvAddBasket()" title="Добавить в корзину">➕</button>
+          <div class="jv-body" id="jvBody1">
+            <div class="jv-acwrap">
+              <input id="jvSearch" type="text" placeholder="Поиск продукта..." autocomplete="off">
+              <div id="jvPlist" class="jv-acdrop hidden"></div>
+            </div>
+            <!-- тот же ряд, что в Журнале: пилюли-поля с подсказками + ➕ -->
+            <div class="carbs-row carbs3" style="margin-top:8px">
+              <div class="field"><input id="jvCarbs" type="text" inputmode="decimal" placeholder="Углеводов в 100 г, г"></div>
+              <div class="field"><input id="jvWeight" type="text" inputmode="decimal" placeholder="Вес порции, г"></div>
+              <div class="field"><input id="jvGi" type="text" inputmode="decimal" placeholder="ГИ 0–100 (необяз.)"></div>
+              <button class="add-basket" onclick="jvAddBasket()" title="Добавить в корзину">➕</button>
+            </div>
+            <div class="carbs-row" style="margin-top:6px">
+              <div class="field"><input id="jvXe" type="text" inputmode="decimal" placeholder="или ХЕ напрямую (когда состав не важен)"></div>
+            </div>
+            <!-- корзина: несколько продуктов в одной записи -->
+            <div id="jvBasket"></div>
           </div>
-          <div class="carbs-row" style="margin-top:6px">
-            <div class="field"><input id="jvXe" type="text" inputmode="decimal" placeholder="или ХЕ напрямую (когда состав не важен)"></div>
-          </div>
-          <!-- корзина: несколько продуктов в одной записи -->
-          <div id="jvBasket"></div>
         </div>
       </div>
 
-      <!-- ШАГ 2: инсулин -->
+      <!-- ШАГ 2: доза инсулина (аккордеон) -->
       <div class="jv-step" id="jvStep2">
         <div class="jv-n">2</div>
-        <div class="jv-body">
-          <div class="jv-row">
-            <div class="jv-fld"><input id="jvIns" type="text" inputmode="decimal" placeholder="инсулин, ед"></div>
+        <div class="jv-wrap">
+          <div class="jv-acc" onclick="jvToggle(2)">
+            <span class="jv-at">Доза инсулина</span>
+            <span class="jv-asum" id="jvSum2">—</span>
+            <span class="jv-chev">▸</span>
           </div>
-          <div class="jv-row" style="margin-top:8px">
-            <div class="jv-fld" style="flex:1">
-              <div class="jv-seg" id="jvModeSeg" style="margin-top:1px">
-                <div class="on" data-v="normal">обычный</div><div data-v="square">растянут.</div><div data-v="multiwave">комбин.</div>
+          <div class="jv-body" id="jvBody2">
+            <div class="jv-row">
+              <div class="jv-fld"><input id="jvIns" type="text" inputmode="decimal" placeholder="инсулин, ед"></div>
+            </div>
+            <div class="jv-row" style="margin-top:8px">
+              <div class="jv-fld" style="flex:1">
+                <div class="jv-seg" id="jvModeSeg" style="margin-top:1px">
+                  <div class="on" data-v="normal">обычный</div><div data-v="square">растянут.</div><div data-v="multiwave">комбин.</div>
+                </div>
+              </div>
+            </div>
+            <div class="jv-hint" id="jvHint" style="display:none"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ШАГ 3: событие — нагрузка / стресс (аккордеон) -->
+      <div class="jv-step" id="jvStep3">
+        <div class="jv-n">3</div>
+        <div class="jv-wrap">
+          <div class="jv-acc" onclick="jvToggle(3)">
+            <span class="jv-at">Событие</span>
+            <span class="jv-asum" id="jvSum3">—</span>
+            <span class="jv-chev">▸</span>
+          </div>
+          <div class="jv-body" id="jvBody3">
+            <div class="jv-seg" id="jvPeriodSeg">
+              <div data-v="act">🏃 Нагрузка</div><div data-v="stress">🤒 Стресс/болезнь</div>
+            </div>
+            <div class="jv-row hidden" id="jvPeriodRow" style="margin-top:8px">
+              <div class="jv-fld"><label>Длительность</label>
+                <select id="jvDur">
+                  <option value="30">30 мин</option>
+                  <option value="60" selected>1 ч</option>
+                  <option value="90">1,5 ч</option>
+                  <option value="120">2 ч</option>
+                  <option value="150">2,5 ч</option>
+                  <option value="180">3 ч</option>
+                  <option value="1440">весь день</option>
+                </select>
+              </div>
+              <div class="jv-fld" style="flex:2;align-self:end">
+                <div class="jv-mini" id="jvPeriodNote" style="margin:0 2px 9px"></div>
               </div>
             </div>
           </div>
-          <div class="jv-hint" id="jvHint" style="display:none"></div>
         </div>
       </div>
 
-      <!-- ШАГ 3: события дня — нагрузка / стресс (периоды, как в Журнале) -->
-      <div class="jv-step" id="jvStep3">
-        <div class="jv-n">3</div>
-        <div class="jv-body">
-          <div class="jv-seg" id="jvPeriodSeg">
-            <div data-v="act">🏃 Нагрузка</div><div data-v="stress">🤒 Стресс/болезнь</div>
-          </div>
-          <div class="jv-row hidden" id="jvPeriodRow" style="margin-top:8px">
-            <div class="jv-fld"><label>Длительность</label>
-              <select id="jvDur">
-                <option value="30">30 мин</option>
-                <option value="60" selected>1 ч</option>
-                <option value="90">1,5 ч</option>
-                <option value="120">2 ч</option>
-                <option value="150">2,5 ч</option>
-                <option value="180">3 ч</option>
-                <option value="1440">весь день</option>
-              </select>
-            </div>
-            <div class="jv-fld" style="flex:2;align-self:end">
-              <div class="jv-mini" id="jvPeriodNote" style="margin:0 2px 9px"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ШАГ 4: когда (по умолчанию — сейчас; пикеры только при «Другое время») -->
+      <!-- ШАГ 4: время (аккордеон; по умолчанию «Сейчас») -->
       <div class="jv-step" id="jvStep4">
         <div class="jv-n">4</div>
-        <div class="jv-body">
-          <div class="jv-seg" id="jvWhenSeg"><div class="on" data-v="now">Сейчас</div><div data-v="other">Другое время</div></div>
-          <div class="jv-row hidden" id="jvWhenRow" style="margin-top:8px">
-            <div class="jv-fld"><label>Дата</label><input id="jvDate" type="date"></div>
-            <div class="jv-fld"><label>Время</label><input id="jvTime" type="time"></div>
+        <div class="jv-wrap">
+          <div class="jv-acc" onclick="jvToggle(4)">
+            <span class="jv-at">Время</span>
+            <span class="jv-asum" id="jvSum4">Сейчас</span>
+            <span class="jv-chev">▸</span>
+          </div>
+          <div class="jv-body" id="jvBody4">
+            <div class="jv-seg" id="jvWhenSeg"><div class="on" data-v="now">Сейчас</div><div data-v="other">Другое время</div></div>
+            <div class="jv-row hidden" id="jvWhenRow" style="margin-top:8px">
+              <div class="jv-fld"><label>Дата</label><input id="jvDate" type="date"></div>
+              <div class="jv-fld"><label>Время</label><input id="jvTime" type="time"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -3606,6 +3642,17 @@
     }
     // шаг 2 закрашивается последним — по итоговому значению дозы (после авто-очистки)
     document.getElementById('jvStep2').classList.toggle('done', (parseNum(getVal('jvIns')) || 0) > 0);
+    // краткие итоги в заголовках аккордеона
+    jvSum(1, xe > 0 ? fmt(xe) + ' ХЕ' : '—', xe > 0);
+    var insNow = parseNum(getVal('jvIns')) || 0;
+    jvSum(2, insNow > 0 ? fmt(insNow) + ' ед' : '—', insNow > 0);
+    jvSum(3, jvPeriodKind ? PERIOD_LABELS[jvPeriodKind] + ' · ' + durLabel(jvPeriodDur) : '—', !!jvPeriodKind);
+    jvSum(4, (jvWhen === 'other' && getVal('jvDate')) ? (getVal('jvDate') + ' ' + (getVal('jvTime') || '')) : 'Сейчас', jvWhen === 'other');
+  }
+  function jvSum(n, text, ok) {
+    var el = document.getElementById('jvSum' + n);
+    el.textContent = text;
+    el.className = 'jv-asum' + (ok ? ' ok' : '');
   }
   function jvMirrorTime() { // время записи → боевая форма (общее для еды и периода)
     if (jvWhen === 'other' && getVal('jvDate')) {
@@ -3670,6 +3717,7 @@
     Array.prototype.forEach.call(pseg.children, function (x) { x.classList.remove('on'); });
     document.getElementById('jvPeriodRow').classList.add('hidden');
     document.getElementById('jvHint').style.display = 'none';
+    jvOpenStep = 1; jvApplyAcc(); // следующая запись — снова с шага 1
     jvCalc();
     jvMini();
   }
@@ -3752,7 +3800,20 @@
     });
   }
   setInterval(jvMirrorBanners, 400); // плашки обновляются из нескольких мест кода — копируем следом
+  // аккордеон шагов: клик по заголовку раскрывает/сворачивает, в свёрнутом — краткий итог
+  var jvOpenStep = 1;
+  function jvToggle(n) {
+    jvOpenStep = (jvOpenStep === n) ? 0 : n;
+    jvApplyAcc();
+  }
+  function jvApplyAcc() {
+    [1, 2, 3, 4].forEach(function (i) {
+      document.getElementById('jvStep' + i).classList.toggle('open', jvOpenStep === i);
+      document.getElementById('jvBody' + i).classList.toggle('hidden', jvOpenStep !== i);
+    });
+  }
   (function () {
+    jvApplyAcc(); // аккордеон: по умолчанию раскрыт шаг 1
     ['jvXe', 'jvCarbs', 'jvWeight', 'jvGi'].forEach(function (id) {
       document.getElementById(id).addEventListener('input', function () {
         if (id !== 'jvWeight') jvPicked = null; // ручная правка — выбор продукта больше не актуален
