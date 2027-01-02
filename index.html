@@ -615,6 +615,7 @@
   #jv1View .jv-hint.warn { background: #FDF2F0; border-color: #F5CFC9; color: #B8321F; }
   #jv1View select { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; color: #1c1c1e; outline: none; }
   #jv1View .jv-action { position: sticky; bottom: 10px; display: flex; gap: 8px; background: rgba(242,242,247,.92); backdrop-filter: blur(6px); padding: 9px 0; border-radius: 14px; z-index: 5; }
+  #jv1View .jv-action + .jv-action { margin-top: -9px; } /* вторая строка — тот же фон без двойного зазора */
   #jv1View .jv-action button { font: inherit; border: none; border-radius: 12px; padding: 7px 4px; font-size: 14px; font-weight: 700; white-space: nowrap; }
   #jv1View .jv-prev { flex: 1.2; background: #EAF3FF; color: #007AFF; }
   #jv1View .jv-save { flex: 1; background: #007AFF; color: #fff; box-shadow: 0 3px 10px rgba(0,122,255,.35); }
@@ -992,11 +993,13 @@
       </div>
     </div>
 
-    <!-- липкая панель действия -->
+    <!-- липкая панель действия: «Записать» — одной широкой кнопкой в строке ниже -->
     <div class="jv-action">
       <button class="jv-prev" onclick="jvPreview()">👁 Посмотреть прогноз</button>
-      <button class="jv-save" id="jvSaveBtn" onclick="jvSave()">✓ Записать</button>
       <button class="jv-reset" onclick="jvReset()" title="Очистить форму">Сброс</button>
+    </div>
+    <div class="jv-action" style="padding-top:0">
+      <button class="jv-save" id="jvSaveBtn" onclick="jvSave()">✓ Записать</button>
     </div>
 
     <!-- список записей — полный, как на вкладке «Журнал» (сворачивается, состояние — в localStorage jListFold) -->
