@@ -877,24 +877,9 @@
         </div>
       </div>
 
-      <!-- ШАГ 2: когда (по умолчанию — сейчас; пикеры только при «Другое время») -->
-      <div class="jv-step cur" id="jvStep2">
+      <!-- ШАГ 2: инсулин -->
+      <div class="jv-step" id="jvStep2">
         <div class="jv-n">2</div>
-        <div class="jv-body">
-          <div class="jv-titlerow">
-            <span class="jv-title" style="margin:0;white-space:nowrap">Когда</span>
-            <div class="jv-seg" id="jvWhenSeg" style="flex:1"><div class="on" data-v="now">Сейчас</div><div data-v="other">Другое время</div></div>
-          </div>
-          <div class="jv-row hidden" id="jvWhenRow" style="margin-top:8px">
-            <div class="jv-fld"><label>Дата</label><input id="jvDate" type="date"></div>
-            <div class="jv-fld"><label>Время</label><input id="jvTime" type="time"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ШАГ 3: инсулин -->
-      <div class="jv-step" id="jvStep3">
-        <div class="jv-n">3</div>
         <div class="jv-body">
           <div class="jv-title">Инсулин <span class="jv-state">можно позже</span></div>
           <div class="jv-row">
@@ -909,15 +894,12 @@
         </div>
       </div>
 
-      <!-- ШАГ 4: события дня — нагрузка / стресс (периоды, как в Журнале) -->
-      <div class="jv-step" id="jvStep4">
-        <div class="jv-n">4</div>
+      <!-- ШАГ 3: события дня — нагрузка / стресс (периоды, как в Журнале) -->
+      <div class="jv-step" id="jvStep3">
+        <div class="jv-n">3</div>
         <div class="jv-body">
-          <div class="jv-titlerow">
-            <span class="jv-title" style="margin:0;white-space:nowrap">Событие</span>
-            <div class="jv-seg" id="jvPeriodSeg" style="flex:1">
-              <div class="on" data-v="">—</div><div data-v="act">🏃 Нагрузка</div><div data-v="stress">🤒 Стресс/болезнь</div>
-            </div>
+          <div class="jv-seg" id="jvPeriodSeg">
+            <div data-v="act">🏃 Нагрузка</div><div data-v="stress">🤒 Стресс/болезнь</div>
           </div>
           <div class="jv-row hidden" id="jvPeriodRow" style="margin-top:8px">
             <div class="jv-fld"><label>Длительность</label>
@@ -934,6 +916,21 @@
             <div class="jv-fld" style="flex:2;align-self:end">
               <div class="jv-mini" id="jvPeriodNote" style="margin:0 2px 9px"></div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ШАГ 4: когда (по умолчанию — сейчас; пикеры только при «Другое время») -->
+      <div class="jv-step cur" id="jvStep4">
+        <div class="jv-n">4</div>
+        <div class="jv-body">
+          <div class="jv-titlerow">
+            <span class="jv-title" style="margin:0;white-space:nowrap">Когда</span>
+            <div class="jv-seg" id="jvWhenSeg" style="flex:1"><div class="on" data-v="now">Сейчас</div><div data-v="other">Другое время</div></div>
+          </div>
+          <div class="jv-row hidden" id="jvWhenRow" style="margin-top:8px">
+            <div class="jv-fld"><label>Дата</label><input id="jvDate" type="date"></div>
+            <div class="jv-fld"><label>Время</label><input id="jvTime" type="time"></div>
           </div>
         </div>
       </div>
@@ -3545,7 +3542,7 @@
   function jvCalc() {
     var xe = jvXeTotal();
     document.getElementById('jvStep1').classList.toggle('done', xe > 0); // ✓ зеленеет, когда есть еда
-    document.getElementById('jvStep4').classList.toggle('done', !!jvPeriodKind);
+    document.getElementById('jvStep3').classList.toggle('done', !!jvPeriodKind);
     jvPeriodNote();
     var hint = document.getElementById('jvHint');
     var insEl = document.getElementById('jvIns');
@@ -3630,10 +3627,10 @@
     jvPicked = null; jvInsManual = false;
     jvBasket = [];
     renderJvBasket();
-    // событие дня — на «—» после записи
+    // событие дня — снять выбор после записи
     jvPeriodKind = '';
     var pseg = document.getElementById('jvPeriodSeg');
-    Array.prototype.forEach.call(pseg.children, function (x) { x.classList.toggle('on', x.getAttribute('data-v') === ''); });
+    Array.prototype.forEach.call(pseg.children, function (x) { x.classList.remove('on'); });
     document.getElementById('jvPeriodRow').classList.add('hidden');
     document.getElementById('jvHint').style.display = 'none';
     jvCalc();
@@ -3726,11 +3723,6 @@
         setVal('jvTime', ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2));
       }
       jvCalc();
-    }], ['jvPeriodSeg', function (v) { // шаг 4: событие дня
-      jvPeriodKind = v;
-      jvPeriodDur = parseInt(getVal('jvDur'), 10) || 60;
-      document.getElementById('jvPeriodRow').classList.toggle('hidden', !v);
-      jvCalc();
     }], ['jvModeSeg', function () {}]].forEach(function (p) {
       var seg = document.getElementById(p[0]);
       Array.prototype.forEach.call(seg.children, function (d) {
@@ -3741,6 +3733,22 @@
         };
       });
     });
+    // сегмент события (шаг 4): клик по выбранному — снять выбор
+    (function () {
+      var seg = document.getElementById('jvPeriodSeg');
+      Array.prototype.forEach.call(seg.children, function (d) {
+        d.onclick = function () {
+          var v = d.getAttribute('data-v');
+          jvPeriodKind = (jvPeriodKind === v) ? '' : v;
+          Array.prototype.forEach.call(seg.children, function (x) {
+            x.classList.toggle('on', x.getAttribute('data-v') === jvPeriodKind);
+          });
+          jvPeriodDur = parseInt(getVal('jvDur'), 10) || 60;
+          document.getElementById('jvPeriodRow').classList.toggle('hidden', !jvPeriodKind);
+          jvCalc();
+        };
+      });
+    })();
     document.getElementById('jvSearch').addEventListener('input', function () {
       renderList(); // тот же механизм списков, что в Журнале/Мониторе
       var q = this.value.trim();
