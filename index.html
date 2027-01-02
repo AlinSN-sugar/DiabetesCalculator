@@ -3557,12 +3557,20 @@
       var target = parseNum(getVal('target')) || 6;
       var isf = parseNum(getVal('isf')) || ISF_DEFAULT;
       if (mmol !== null && mmol > target + 1) { // микрокоррекции ниже 7 не предлагаем
-        var corr = Math.round((mmol - target) / isf * 10) / 10;
-        insEl.placeholder = fmt(corr);
-        if (!jvInsManual) insEl.value = fmt(corr);
-        jvLastRec = corr; // клик по подсказке вернёт коррекцию
-        hint.style.display = ''; hint.className = 'jv-hint rec';
-        hint.innerHTML = '💡 На снижение: <b>' + fmt(corr) + ' ед</b> (' + fmtBg(mmol) + ' − ' + fmt(target) + ') ÷ ' + fmt(isf);
+        var iob = iobUnits(); // активный инсулин вычитаем — как на Мониторе (не стекинг)
+        var corr = (mmol - target) / isf - iob;
+        if (corr > 0.05) {
+          var corrR = Math.round(corr * 10) / 10;
+          insEl.placeholder = fmt(corrR);
+          if (!jvInsManual) insEl.value = fmt(corrR);
+          jvLastRec = corrR; // клик по подсказке вернёт коррекцию
+          hint.style.display = ''; hint.className = 'jv-hint rec';
+          hint.innerHTML = '💡 На снижение: <b>' + fmt(corrR) + ' ед</b> (' + fmtBg(mmol) + ' − ' + fmt(target) + ') ÷ ' + fmt(isf) +
+            (iob > 0.05 ? ' − активных ' + fmt(iob) : '');
+        } else {
+          hint.style.display = ''; hint.className = 'jv-hint';
+          hint.textContent = '💤 Активный инсулин ~' + fmt(iob) + ' ед — подкол не нужен';
+        }
       }
     } else {
     var iso = jvTimeIso() || new Date().toISOString();
