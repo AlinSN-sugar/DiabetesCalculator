@@ -580,7 +580,6 @@
   #jv1View .jv-step.done::before { background: #B9E5C9; }
   #jv1View .jv-n { flex: 0 0 28px; height: 28px; border-radius: 50%; background: #E5E5EA; color: #8E8E93; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; z-index: 1; }
   #jv1View .jv-step.done .jv-n { background: #34C759; color: #fff; }
-  #jv1View .jv-step.cur .jv-n { background: #007AFF; color: #fff; }
   #jv1View .jv-body { flex: 1; min-width: 0; }
   #jv1View .jv-title { font-weight: 700; font-size: 14.5px; margin: 4px 0 8px; }
   #jv1View .jv-state { font-weight: 400; color: #8E8E93; font-size: 12.5px; margin-left: 6px; }
@@ -855,8 +854,8 @@
 
     <div class="card white">
       <!-- ШАГ 1: что (поиск продуктов — в строке заголовка) -->
-      <div class="jv-step done" id="jvStep1">
-        <div class="jv-n">✓</div>
+      <div class="jv-step" id="jvStep1">
+        <div class="jv-n">1</div>
         <div class="jv-body">
           <div class="jv-acwrap">
             <input id="jvSearch" type="text" placeholder="Поиск продукта..." autocomplete="off">
@@ -921,7 +920,7 @@
       </div>
 
       <!-- ШАГ 4: когда (по умолчанию — сейчас; пикеры только при «Другое время») -->
-      <div class="jv-step cur" id="jvStep4">
+      <div class="jv-step" id="jvStep4">
         <div class="jv-n">4</div>
         <div class="jv-body">
           <div class="jv-titlerow">
@@ -3541,8 +3540,9 @@
   }
   function jvCalc() {
     var xe = jvXeTotal();
-    document.getElementById('jvStep1').classList.toggle('done', xe > 0); // ✓ зеленеет, когда есть еда
+    document.getElementById('jvStep1').classList.toggle('done', xe > 0); // зеленеет, когда есть еда
     document.getElementById('jvStep3').classList.toggle('done', !!jvPeriodKind);
+    document.getElementById('jvStep4').classList.toggle('done', jvWhen === 'other' && !!getVal('jvDate'));
     jvPeriodNote();
     var hint = document.getElementById('jvHint');
     var insEl = document.getElementById('jvIns');
@@ -3550,8 +3550,7 @@
       hint.style.display = 'none';
       insEl.placeholder = 'авто';
       if (!jvInsManual) insEl.value = ''; // еда стёрта — авто-доза тоже (как в боевой форме)
-      return;
-    }
+    } else {
     var iso = jvTimeIso() || new Date().toISOString();
     var coef = insPerXeMeal(new Date(iso));
     var risk = jHypoRisk();
@@ -3569,6 +3568,9 @@
       hint.style.display = ''; hint.className = 'jv-hint';
       hint.innerHTML = '💡 Рекомендация: <b>' + fmt(rec) + ' ед</b> (' + fmt(xe) + ' ХЕ × ' + fmt(coef) + ')';
     }
+    }
+    // шаг 2 закрашивается последним — по итоговому значению дозы (после авто-очистки)
+    document.getElementById('jvStep2').classList.toggle('done', (parseNum(getVal('jvIns')) || 0) > 0);
   }
   function jvMirrorTime() { // время записи → боевая форма (общее для еды и периода)
     if (jvWhen === 'other' && getVal('jvDate')) {
