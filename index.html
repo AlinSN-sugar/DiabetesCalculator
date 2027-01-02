@@ -584,7 +584,7 @@
   #jv1View .jv-body { flex: 1; min-width: 0; }
   /* аккордеон: заголовок шага кликабелен, тело сворачивается */
   #jv1View .jv-wrap { flex: 1; min-width: 0; }
-  #jv1View .jv-acc { display: flex; align-items: center; gap: 8px; height: 28px; padding-bottom: 12px; cursor: pointer; user-select: none; }
+  #jv1View .jv-acc { display: flex; align-items: center; gap: 8px; height: 28px; margin-bottom: 12px; cursor: pointer; user-select: none; }
   #jv1View .jv-at { font-weight: 700; font-size: 14.5px; white-space: nowrap; }
   #jv1View .jv-asum { flex: 1; min-width: 0; text-align: right; color: #8E8E93; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #jv1View .jv-asum.ok { color: #34C759; font-weight: 600; }
@@ -621,7 +621,7 @@
   #jv1View .jv-reset { flex: 0 0 auto; background: #E5E5EA; color: #8E8E93; padding: 7px 14px; }
   #jv1View .jv-mini { font-size: 12px; color: #8E8E93; margin: 6px 2px 0; }
   /* компактные свёрнутые карточки (Записи / Анализ / Продукты) */
-  #jv1View .jv-fold { padding: 6px 12px; }
+  #jv1View .jv-fold { padding: 6px 12px; min-height: 35px; }
   #jv1View .jv-fold .card-title { margin-bottom: 0; font-size: 14px; }
   /* список записей — прокручиваемое окно фиксированной высоты (список дней растёт бесконечно) */
   #jList, #jvList { max-height: 55vh; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 2px; }
@@ -639,7 +639,7 @@
     <!-- «Продукты» перенесены в конец beta: вкладка скрыта, код сохранён (вернуть — убрать display:none) -->
     <button class="tab" id="tabFood" onclick="switchTab('food')" style="display:none">Продукты</button>
     <button class="tab" id="tabJv1" onclick="switchTab('jv1')" title="Ж v.1 — пробная вкладка">beta</button>
-    <button class="tab" id="tabSettings" onclick="switchTab('settings')" title="Настройки">⚙</button>
+    <button class="tab" id="tabSettings" onclick="switchTab('settings')" title="Настройки (перенесены в beta)" style="display:none">⚙</button>
   </div>
 
   <!-- ================= ВКЛАДКА КАЛЬКУЛЯТОР ================= -->
@@ -999,6 +999,14 @@
     <div class="card white jv-fold" style="margin-bottom:6px">
       <div class="card-title" style="cursor:pointer" onclick="toggleJList()"><span class="j-chev" id="jvListChev">▸</span> 📜 Записи <button class="meal-clear" onclick="event.stopPropagation(); loadJournal(true)" title="Обновить">🔄</button></div>
       <div id="jvListBody" class="hidden"><div id="jvList"><div class="note">загрузка…</div></div></div>
+    </div>
+
+    <!-- настройки — единственный экземпляр, физически перенесён из вкладки ⚙
+         (содержимое settingsView вставляется сюда скриптом при старте;
+         сворачивается, состояние — в localStorage jvSetFold) -->
+    <div class="card white jv-fold" style="margin-bottom:6px">
+      <div class="card-title" style="cursor:pointer" onclick="toggleJvSet()"><span class="j-chev" id="jvSetChev">▸</span> ⚙ Настройки</div>
+      <div id="jvSetBody" class="hidden"></div>
     </div>
 
     <!-- анализ за сутки — полный, как на вкладке «Журнал» (сворачивается, состояние — в localStorage jStatsFold) -->
@@ -4340,6 +4348,21 @@
   function applyFoodFold() {
     jFoldCard('jFood', localStorage.getItem('jFoodFold') !== '0'); // нет отметки → свёрнута
   }
+  // «⚙ Настройки» в beta: внутри лежит весь settingsView, перенесённый скриптом
+  function toggleJvSet() {
+    var body = document.getElementById('jvSetBody'), chev = document.getElementById('jvSetChev');
+    var folded = !body.classList.contains('hidden');
+    localStorage.setItem('jvSetFold', folded ? '1' : '0');
+    body.classList.toggle('hidden', folded);
+    if (chev) chev.textContent = folded ? '▸' : '▾';
+  }
+  function applyJvSetFold() {
+    var body = document.getElementById('jvSetBody'), chev = document.getElementById('jvSetChev');
+    if (!body) return;
+    var folded = localStorage.getItem('jvSetFold') !== '0'; // нет отметки → свёрнута
+    body.classList.toggle('hidden', folded);
+    if (chev) chev.textContent = folded ? '▸' : '▾';
+  }
 
   function deleteJournalEntry(ref) {
     if (!confirm('Удалить эту запись?')) return;
@@ -5695,6 +5718,13 @@
   applyJStatsFold(); // «Анализ за сутки» — свёрнута по умолчанию
   applyJListFold(); // «Записи» — свёрнута по умолчанию
   applyFoodFold(); // «Продукты» (каталог в beta) — свёрнут по умолчанию
+  // Настройки: единственный экземпляр физически переносится из скрытой вкладки
+  // в карточку «⚙ Настройки» на beta (id и CSS сохраняются, вкладка ⚙ скрыта)
+  (function () {
+    var sv = document.getElementById('settingsView'), box = document.getElementById('jvSetBody');
+    if (sv && box) { sv.classList.remove('view'); box.appendChild(sv); }
+  })();
+  applyJvSetFold();
   // ---- защита: блокировка настроек ----
   // Синхронизация настроек идёт сама через журнал GitHub (см. СИНХРОНИЗАЦИЯ
   // НАСТРОЕК) — отдельного ключа и переключателя больше не нужно.
