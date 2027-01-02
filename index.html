@@ -632,7 +632,9 @@
 </head>
 <body>
 <div class="phone">
-  <div class="tabs">
+  <!-- панель вкладок скрыта: все вкладки, кроме beta, спрятаны, у beta подпись убрана.
+       Вернуть — убрать style="display:none" -->
+  <div class="tabs" style="display:none">
     <!-- Прогноз скрыт, но не удалён: вернуть — убрать style="display:none" -->
     <button class="tab" id="tabCalc" onclick="switchTab('calc')" style="display:none">Прогноз</button>
     <!-- «Главная» скрыта (beta — рабочая вкладка со всем содержимым); вернуть — убрать display:none -->
@@ -887,7 +889,7 @@
         <div class="jv-n">1</div>
         <div class="jv-wrap">
           <div class="jv-acc" onclick="jvToggle(1)">
-            <span class="jv-at">Выбор углеводов</span>
+            <span class="jv-at">Прием пищи</span>
             <span class="jv-asum" id="jvSum1">—</span>
             <span class="jv-chev">▸</span>
           </div>
@@ -917,7 +919,7 @@
         <div class="jv-n">2</div>
         <div class="jv-wrap">
           <div class="jv-acc" onclick="jvToggle(2)">
-            <span class="jv-at">Доза инсулина</span>
+            <span class="jv-at">Базальный</span>
             <span class="jv-asum" id="jvSum2">—</span>
             <span class="jv-chev">▸</span>
           </div>
