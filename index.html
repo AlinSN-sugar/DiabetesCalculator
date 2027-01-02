@@ -590,6 +590,7 @@
   #jv1View .jv-row { display: flex; gap: 8px; }
   #jv1View .jv-row > * { flex: 1; }
   #jv1View .jv-row.hidden { display: none; } /* специфичность id перебивает .hidden — гасим явно */
+  #jv1View .jv-row > .add-basket { flex: 0 0 auto; } /* ➕ не растягивать по ряду */
   #jv1View .jv-fld label { display: block; font-size: 11.5px; color: #8E8E93; margin: 0 0 3px 2px; }
   #jv1View .jv-fld input { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; color: #1c1c1e; outline: none; }
   #jv1View .jv-fld input:focus { border-color: #007AFF; }
@@ -870,13 +871,16 @@
             </div>
           </div>
           <div class="jv-row" style="margin-top:8px">
-            <div class="jv-fld"><label>ХЕ (можно напрямую)</label><input id="jvXe" type="text" inputmode="decimal" placeholder="—"></div>
-            <div class="jv-fld"><label>ГИ</label><input id="jvGi" type="text" inputmode="decimal" placeholder="авто"></div>
+            <div class="jv-fld"><label>Углеводов в 100 г</label><input id="jvCarbs" type="text" inputmode="decimal" placeholder="—"></div>
+            <div class="jv-fld"><label>Вес порции, г</label><input id="jvWeight" type="text" inputmode="decimal" placeholder="—"></div>
+            <div class="jv-fld"><label>ГИ 0–100 (необяз.)</label><input id="jvGi" type="text" inputmode="decimal" placeholder="авто"></div>
+            <button class="add-basket" onclick="jvAddBasket()" title="Добавить в корзину">➕</button>
           </div>
           <div class="jv-row" style="margin-top:6px">
-            <div class="jv-fld"><label>Углеводов в 100 г</label><input id="jvCarbs" type="text" inputmode="decimal" placeholder="—"></div>
-            <div class="jv-fld"><label>Вес, г</label><input id="jvWeight" type="text" inputmode="decimal" placeholder="—"></div>
+            <div class="jv-fld" style="flex:0 0 46%"><label>или ХЕ напрямую</label><input id="jvXe" type="text" inputmode="decimal" placeholder="—"></div>
           </div>
+          <!-- корзина: несколько продуктов в одной записи -->
+          <div id="jvBasket"></div>
         </div>
       </div>
 
@@ -3465,15 +3469,46 @@
   }
   function jvXeTotal() {
     var perXe = parseNum(getVal('perXe')) || 12;
-    var xe = parseNum(getVal('jvXe'));
-    if (xe > 0) return xe; // ХЕ введены напрямую — приоритет над пересчётом
     var c = parseNum(getVal('jvCarbs')), w = parseNum(getVal('jvWeight'));
-    return (c > 0 && w > 0) ? c * w / 100 / perXe : 0;
+    var free = (c > 0 && w > 0) ? c * w / 100 : 0;
+    var total = basketCarbs(jvBasket) + free; // корзина нескольких продуктов + незавершённый ввод
+    if (total > 0) return total / perXe;
+    var xe = parseNum(getVal('jvXe'));
+    return xe > 0 ? xe : 0; // ХЕ напрямую — только когда состава нет
+  }
+  var jvBasket = [];
+  function renderJvBasket() {
+    renderBasket('jvBasket', jvBasket, function () { // общие строки корзины (Монитор/Журнал)
+      renderJvBasket();
+      jvCalc();
+    }, 'jFat');
+  }
+  function jvAddBasket() {
+    var c = parseNum(getVal('jvCarbs')), w = parseNum(getVal('jvWeight'));
+    if (c === null || w === null || w === 0) {
+      alert('Выберите продукт из поиска (или введите углеводы) и укажите вес порции.');
+      return;
+    }
+    jvBasket.push({
+      name: jvPicked ? jvPicked.name : 'Свободный ввод',
+      carbs: c,
+      gi: parseNum(getVal('jvGi')),
+      fat: jvPicked ? jvPicked.fat : undefined,
+      weight: w
+    });
+    setVal('jvCarbs', ''); setVal('jvWeight', ''); setVal('jvGi', '');
+    jvPicked = null;
+    var jf = document.getElementById('jFat');
+    if (jf) jf.checked = jvBasket.some(function (m) { return m.fat; }); // 🍟 — по корзине
+    renderJvBasket();
+    jvCalc();
   }
   function jvCalc() {
     var xe = jvXeTotal();
     var st1 = document.getElementById('jvState1');
-    var full = (jvPicked ? jvPicked.name + ' · ' : '') + (xe > 0 ? fmt(xe) + ' ХЕ' : 'пока пусто');
+    var prefix = jvBasket.length ? jvBasket.length + ' прод. · '
+               : (jvPicked ? jvPicked.name + ' · ' : '');
+    var full = prefix + (xe > 0 ? fmt(xe) + ' ХЕ' : 'пока пусто');
     st1.textContent = full;
     st1.title = full; // обрезанное название целиком — по наведению
     st1.className = 'jv-state' + (xe > 0 ? ' ok' : '');
@@ -3506,6 +3541,10 @@
   }
   // значения формы → боевая форма: единый путь сохранения и прогноза
   function jvMirror() {
+    // выбранный, но не добавленный продукт — не терять имя
+    if (jvPicked && parseNum(getVal('jvCarbs')) > 0 && parseNum(getVal('jvWeight')) > 0) {
+      jvAddBasket();
+    }
     setVal('jCarbs', getVal('jvCarbs'));
     setVal('jWeight', getVal('jvWeight'));
     setVal('jGi', getVal('jvGi'));
@@ -3528,6 +3567,10 @@
     if (!(xe > 0) && !(ins > 0)) { alert('Укажите хотя бы что-то одно: ХЕ или дозу инсулина.'); return; }
     if (!ghToken()) { alert('Введите токен GitHub — без него нельзя записывать в хранилище.'); return; }
     jvMirror();
+    // корзина Ж v.1 → корзина боевой формы: saveJournalEntry включит её в items
+    jBasket = jBasket.concat(jvBasket);
+    jvBasket = [];
+    renderJvBasket();
     var btn = document.getElementById('jvSaveBtn');
     btn.disabled = true; btn.textContent = 'записываю…';
     saveJournalEntry(); // очистка и перезагрузка — в его .then → jvAfterSave
@@ -3537,6 +3580,8 @@
     btn.disabled = false; btn.textContent = '✓ Записать';
     ['jvXe', 'jvCarbs', 'jvWeight', 'jvGi', 'jvIns'].forEach(function (id) { setVal(id, ''); });
     jvPicked = null; jvInsManual = false;
+    jvBasket = [];
+    renderJvBasket();
     document.getElementById('jvHint').style.display = 'none';
     jvCalc();
     jvMini();
