@@ -863,9 +863,6 @@
       <div class="jv-step done" id="jvStep1">
         <div class="jv-n">✓</div>
         <div class="jv-body">
-          <div class="jv-titlerow">
-            <span class="jv-title" style="margin:0">Что съел <span class="jv-state" id="jvState1"></span></span>
-          </div>
           <div class="jv-acwrap">
             <input id="jvSearch" type="text" placeholder="Поиск продукта..." autocomplete="off">
             <div id="jvPlist" class="jv-acdrop hidden"></div>
@@ -3506,14 +3503,7 @@
   }
   function jvCalc() {
     var xe = jvXeTotal();
-    var st1 = document.getElementById('jvState1');
-    var prefix = jvBasket.length ? jvBasket.length + ' прод. · '
-               : (jvPicked ? jvPicked.name + ' · ' : '');
-    var full = prefix + (xe > 0 ? fmt(xe) + ' ХЕ' : 'пока пусто');
-    st1.textContent = full;
-    st1.title = full; // обрезанное название целиком — по наведению
-    st1.className = 'jv-state' + (xe > 0 ? ' ok' : '');
-    document.getElementById('jvStep1').classList.toggle('done', xe > 0);
+    document.getElementById('jvStep1').classList.toggle('done', xe > 0); // ✓ зеленеет, когда есть еда
     var hint = document.getElementById('jvHint');
     var insEl = document.getElementById('jvIns');
     if (xe <= 0) {
