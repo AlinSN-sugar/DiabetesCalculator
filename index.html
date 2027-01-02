@@ -3512,8 +3512,12 @@
   function renderJvBasket() {
     renderBasket('jvBasket', jvBasket, function () { // общие строки корзины (Монитор/Журнал)
       renderJvBasket();
-      jvCalc();
+      jvFoodChanged();
     }, 'jFat');
+  }
+  function jvFoodChanged() { // любое изменение еды — доза снова по умолчанию (рекомендация)
+    jvInsManual = false;
+    jvCalc();
   }
   function jvAddBasket() {
     var c = parseNum(getVal('jvCarbs')), w = parseNum(getVal('jvWeight'));
@@ -3533,7 +3537,7 @@
     var jf = document.getElementById('jFat');
     if (jf) jf.checked = jvBasket.some(function (m) { return m.fat; }); // 🍟 — по корзине
     renderJvBasket();
-    jvCalc();
+    jvFoodChanged();
   }
   function jvCalc() {
     var xe = jvXeTotal();
@@ -3668,7 +3672,7 @@
     if (jf) jf.checked = !!fat; // жирность продукта → флаг 🍟 записи
     document.getElementById('jvSearch').value = '';
     document.getElementById('jvPlist').classList.add('hidden');
-    jvCalc();
+    jvFoodChanged();
   }
   function jvMini() {
     var es = (jLastEntries || []).filter(function (e) { return (e.xe > 0 || e.ins > 0) && e.type !== 'care'; });
@@ -3709,7 +3713,7 @@
     ['jvXe', 'jvCarbs', 'jvWeight', 'jvGi'].forEach(function (id) {
       document.getElementById(id).addEventListener('input', function () {
         if (id !== 'jvWeight') jvPicked = null; // ручная правка — выбор продукта больше не актуален
-        jvCalc();
+        jvFoodChanged();
       });
     });
     document.getElementById('jvIns').addEventListener('input', function () {
