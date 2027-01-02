@@ -3754,8 +3754,7 @@
     });
     if (simOn) { simOn = false; scVirtual = []; } // сценарий предпросмотра выключить
     document.getElementById('jvHint').style.display = 'none';
-    jvOpenStep = 1; jvApplyAcc();
-    jvCalc();
+    jvCalc(); // раскрытие шагов не трогаем — как было до сброса
   }
   function jvPreview() {
     var xe = jvXeTotal(), ins = parseNum(getVal('jvIns')) || 0;
