@@ -614,9 +614,10 @@
   #jv1View .jv-hint.warn { background: #FDF2F0; border-color: #F5CFC9; color: #B8321F; }
   #jv1View select { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; color: #1c1c1e; outline: none; }
   #jv1View .jv-action { position: sticky; bottom: 10px; display: flex; gap: 8px; background: rgba(242,242,247,.92); backdrop-filter: blur(6px); padding: 9px 0; border-radius: 14px; z-index: 5; }
-  #jv1View .jv-action button { font: inherit; border: none; border-radius: 12px; padding: 13px 0; font-size: 15.5px; font-weight: 700; width: 100%; }
-  #jv1View .jv-prev { background: #EAF3FF; color: #007AFF; }
-  #jv1View .jv-save { background: #007AFF; color: #fff; box-shadow: 0 3px 10px rgba(0,122,255,.35); }
+  #jv1View .jv-action button { font: inherit; border: none; border-radius: 12px; padding: 7px 4px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+  #jv1View .jv-prev { flex: 1.2; background: #EAF3FF; color: #007AFF; }
+  #jv1View .jv-save { flex: 1; background: #007AFF; color: #fff; box-shadow: 0 3px 10px rgba(0,122,255,.35); }
+  #jv1View .jv-reset { flex: 0 0 auto; background: #E5E5EA; color: #8E8E93; padding: 7px 14px; }
   #jv1View .jv-mini { font-size: 12px; color: #8E8E93; margin: 6px 2px 0; }
   #jv1View #jvSearch { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 4px 10px; line-height: 20px; width: 100%; background: #fff; outline: none; }
   #jv1View #jvSearch:focus { border-color: #007AFF; }
@@ -983,17 +984,27 @@
     <div class="jv-action">
       <button class="jv-prev" onclick="jvPreview()">👁 Посмотреть прогноз</button>
       <button class="jv-save" id="jvSaveBtn" onclick="jvSave()">✓ Записать</button>
+      <button class="jv-reset" onclick="jvReset()" title="Очистить форму">Сброс</button>
     </div>
     <div class="jv-mini">Прогноз — на графике сверху. Повторный клик по «Посмотреть прогноз» выключает сценарий.</div>
 
-    <div class="card white" style="margin-top:12px">
-      <div class="card-title" onclick="toggleJList()">📋 Записи <span class="jv-state" id="jvListN"></span> <span class="jv-state">· полный список — на вкладке «Журнал»</span></div>
-      <div class="jv-mini" id="jvMiniList">—</div>
+    <!-- список записей — полный, как на вкладке «Журнал» (сворачивается, состояние — в localStorage jListFold) -->
+    <div class="card white">
+      <div class="card-title" style="cursor:pointer" onclick="toggleJList()"><span class="j-chev" id="jvListChev">▸</span> 📜 Записи <button class="meal-clear" onclick="event.stopPropagation(); loadJournal(true)" title="Обновить">🔄</button></div>
+      <div id="jvListBody" class="hidden"><div id="jvList"><div class="note">загрузка…</div></div></div>
     </div>
 
+    <!-- анализ за сутки — полный, как на вкладке «Журнал» (сворачивается, состояние — в localStorage jStatsFold) -->
     <div class="card white">
-      <div class="card-title">📊 Анализ за сутки</div>
-      <div class="jv-mini" id="jvMiniStats">—</div>
+      <div class="card-title" style="cursor:pointer" onclick="toggleJStats()"><span class="j-chev" id="jvStatsChev">▸</span> 📊 Анализ за сутки <button class="meal-clear" onclick="event.stopPropagation(); openDayReport()" title="Отчёт для печати (PDF)">📄</button></div>
+      <div id="jvStatsBody" class="hidden">
+        <div class="j-tirrow">
+          <div class="j-tir"><div class="n" id="jvTirLow" style="color:#FF3B30">—</div><div class="t">ниже 4</div></div>
+          <div class="j-tir"><div class="n" id="jvTirIn" style="color:#248A3D">—</div><div class="t">в диапазоне 4–10</div></div>
+          <div class="j-tir"><div class="n" id="jvTirHigh" style="color:#FF9500">—</div><div class="t">выше 10</div></div>
+        </div>
+        <div class="note" id="jvStatsNote">считаю…</div>
+      </div>
     </div>
   </div>
 
@@ -3719,7 +3730,32 @@
     document.getElementById('jvHint').style.display = 'none';
     jvOpenStep = 1; jvApplyAcc(); // следующая запись — снова с шага 1
     jvCalc();
-    jvMini();
+  }
+  function jvReset() { // «Сброс» — очистить текущий выбор, ничего не записывая
+    ['jvXe', 'jvCarbs', 'jvWeight', 'jvGi', 'jvIns'].forEach(function (id) { setVal(id, ''); });
+    jvPicked = null; jvInsManual = false;
+    document.getElementById('jvSearch').value = '';
+    document.getElementById('jvPlist').classList.add('hidden');
+    jvBasket = [];
+    renderJvBasket();
+    // событие — снять
+    jvPeriodKind = '';
+    Array.prototype.forEach.call(document.getElementById('jvPeriodSeg').children, function (x) { x.classList.remove('on'); });
+    document.getElementById('jvPeriodRow').classList.add('hidden');
+    // время — на «Сейчас»
+    jvWhen = 'now';
+    Array.prototype.forEach.call(document.getElementById('jvWhenSeg').children, function (x) {
+      x.classList.toggle('on', x.getAttribute('data-v') === 'now');
+    });
+    document.getElementById('jvWhenRow').classList.add('hidden');
+    // режим — обычный
+    Array.prototype.forEach.call(document.getElementById('jvModeSeg').children, function (x) {
+      x.classList.toggle('on', x.getAttribute('data-v') === 'normal');
+    });
+    if (simOn) { simOn = false; scVirtual = []; } // сценарий предпросмотра выключить
+    document.getElementById('jvHint').style.display = 'none';
+    jvOpenStep = 1; jvApplyAcc();
+    jvCalc();
   }
   function jvPreview() {
     var xe = jvXeTotal(), ins = parseNum(getVal('jvIns')) || 0;
@@ -3753,39 +3789,12 @@
     document.getElementById('jvPlist').classList.add('hidden');
     jvFoodChanged();
   }
-  function jvMini() {
-    var es = (jLastEntries || []).filter(function (e) { return (e.xe > 0 || e.ins > 0) && e.type !== 'care'; });
-    document.getElementById('jvListN').textContent = es.length ? '· ' + es.length : '';
-    var last = es.slice(-4).reverse().map(function (e) {
-      var t = new Date(e.created_at);
-      var hh = ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2);
-      var parts = [];
-      if (e.xe > 0) parts.push(fmt(e.xe) + ' ХЕ');
-      if (e.ins > 0) parts.push(fmt(e.ins) + ' ед');
-      return hh + ' · ' + (parts.join(' · ') || '—');
-    }).join('  |  ');
-    document.getElementById('jvMiniList').textContent = last || 'пока нет записей';
-    var now = Date.now(), t0 = now - 24 * 3600000;
-    var pts = (journalBgData || []).filter(function (e) {
-      return e.sgv !== undefined && e.date >= t0 && e.date <= now;
-    });
-    var st = document.getElementById('jvMiniStats');
-    if (pts.length < 12) { st.textContent = 'мало данных датчика за сутки'; return; }
-    var low = 0, inR = 0, high = 0, sum = 0;
-    pts.forEach(function (e) {
-      var v = e.sgv / MGDL_PER_MMOL;
-      sum += v;
-      if (v < BG_LOW) low++; else if (v > BG_HIGH) high++; else inR++;
-    });
-    var n = pts.length, pc = function (k) { return Math.round(k / n * 100) + '%'; };
-    st.textContent = 'ср. ' + fmt(sum / n) + ' · ниже 4: ' + pc(low) +
-      ' · в диапазоне: ' + pc(inR) + ' · выше 10: ' + pc(high);
-  }
   function jvOpen() {
     // график: шапка сахара + тот же график журнала (факт + прогноз + сценарий)
     fillBgHeader(lastBgData, 'jvBgCard', 'jvBgTitleVal', 'jvBgTrend', 'jvBgNote');
     renderJournalChart(jLastEntries, 'jvChart', scVirtual);
-    jvMini();
+    renderJList(jLastEntries); // полный список записей — зеркало Журнала
+    renderDayStats(jLastEntries);
     jvCalc();
   }
   // зеркало предупреждений Калькулятора: те же плашки видно на Ж v.1
@@ -4142,7 +4151,7 @@
           return new Date(b.created_at) - new Date(a.created_at);
         });
         jLastEntries = all;
-        if (document.getElementById('jv1View').classList.contains('active')) jvMini(); // мини-список Ж v.1 — по факту догрузки
+        // Ж v.1 зеркалирует полный список автоматически: renderJList пишет в оба контейнера
         // даты смены катетера/иглы — из журнала (общие для всех устройств)
         updateCareDates();
         // настройки из журнала: если снимок в файле новее локального — применяем.
@@ -4199,10 +4208,12 @@
   var J_MODES = { normal: 'обычный', square: 'растянутый', multiwave: 'комбинированный' };
 
   function renderJList(all) {
-    var list = document.getElementById('jList');
+    var lists = ['jList', 'jvList'].map(function (id) { return document.getElementById(id); }).filter(Boolean);
     all = all || [];
+    if (!lists.length) return;
     if (!all.length) {
-      list.innerHTML = '<div class="note">Записей пока нет. Заполните форму выше и нажмите «Записать».</div>';
+      var m0 = '<div class="note">Записей пока нет. Заполните форму выше и нажмите «Записать».</div>';
+      lists.forEach(function (list) { list.innerHTML = m0; });
       return;
     }
     function p(n) { return (n < 10 ? '0' : '') + n; }
@@ -4247,7 +4258,11 @@
               '<div class="j-day-body' + (folded ? ' hidden' : '') + '" id="jday-' + g.key + '">' +
               g.items.map(rowHtml).join('') + '</div>';
     });
-    list.innerHTML = html;
+    // тот же список — на вкладке Ж v.1 (id дней с префиксом, чтобы не дублировались)
+    var html2 = html.split('jday-h-').join('jvday-h-').split('"jday-').join('"jvday-')
+      .split("toggleJDay('").join("toggleJDay('");
+    lists[0].innerHTML = html;
+    lists.slice(1).forEach(function (list) { list.innerHTML = html2; });
   }
 
   // ключ дня для сворачивания: YYYY-MM-DD
@@ -4261,54 +4276,41 @@
     catch (e) { return {}; }
   }
   function toggleJDay(key) {
-    var body = document.getElementById('jday-' + key);
-    var head = document.getElementById('jday-h-' + key);
-    if (!body || !head) return;
-    // текущее состояние — из DOM: развёрнут → сворачиваем, и наоборот
-    var folded = !body.classList.contains('hidden');
-    var m = jFoldMap();
-    m[key] = folded;
-    localStorage.setItem('jDayFold', JSON.stringify(m));
-    body.classList.toggle('hidden', folded);
-    var chev = head.querySelector('.j-chev');
-    if (chev) chev.textContent = folded ? '▸' : '▾';
+    // список живёт в двух вкладках (Журнал и Ж v.1) — переключаем оба экземпляра
+    ['jday-', 'jvday-'].forEach(function (pre) {
+      var body = document.getElementById(pre + key);
+      var head = document.getElementById(pre + 'h-' + key);
+      if (!body || !head) return;
+      // текущее состояние — из DOM: развёрнут → сворачиваем, и наоборот
+      var folded = !body.classList.contains('hidden');
+      var m = jFoldMap();
+      m[key] = folded;
+      localStorage.setItem('jDayFold', JSON.stringify(m));
+      body.classList.toggle('hidden', folded);
+      var chev = head.querySelector('.j-chev');
+      if (chev) chev.textContent = folded ? '▸' : '▾';
+    });
   }
 
   // сворачивание карточки «Анализ за сутки» (по умолчанию свёрнута, состояние в localStorage jStatsFold)
-  function toggleJStats() {
-    var body = document.getElementById('jStatsBody');
-    var chev = document.getElementById('jStatsChev');
-    if (!body) return;
-    var folded = !body.classList.contains('hidden');
-    localStorage.setItem('jStatsFold', folded ? '1' : '0');
-    body.classList.toggle('hidden', folded);
-    if (chev) chev.textContent = folded ? '▸' : '▾';
-  }
+  // карточка живёт в двух вкладках (Журнал и Ж v.1) — переключаем обе синхронно
+  function toggleJStats() { jFoldCard('jStats', !document.getElementById('jStatsBody').classList.contains('hidden')); }
   function applyJStatsFold() {
-    var body = document.getElementById('jStatsBody');
-    var chev = document.getElementById('jStatsChev');
-    if (!body) return;
-    var folded = localStorage.getItem('jStatsFold') !== '0'; // нет отметки → свёрнута
-    body.classList.toggle('hidden', folded);
-    if (chev) chev.textContent = folded ? '▸' : '▾';
+    jFoldCard('jStats', localStorage.getItem('jStatsFold') !== '0'); // нет отметки → свёрнута
   }
   // сворачивание карточки «Записи» целиком (по умолчанию свёрнута, состояние в localStorage jListFold)
-  function toggleJList() {
-    var body = document.getElementById('jListBody');
-    var chev = document.getElementById('jListChev');
-    if (!body) return;
-    var folded = !body.classList.contains('hidden');
-    localStorage.setItem('jListFold', folded ? '1' : '0');
-    body.classList.toggle('hidden', folded);
-    if (chev) chev.textContent = folded ? '▸' : '▾';
-  }
+  function toggleJList() { jFoldCard('jList', !document.getElementById('jListBody').classList.contains('hidden')); }
   function applyJListFold() {
-    var body = document.getElementById('jListBody');
-    var chev = document.getElementById('jListChev');
-    if (!body) return;
-    var folded = localStorage.getItem('jListFold') !== '0'; // нет отметки → свёрнута
-    body.classList.toggle('hidden', folded);
-    if (chev) chev.textContent = folded ? '▸' : '▾';
+    jFoldCard('jList', localStorage.getItem('jListFold') !== '0'); // нет отметки → свёрнута
+  }
+  function jFoldCard(key, folded) {
+    localStorage.setItem(key + 'Fold', folded ? '1' : '0');
+    [['j' + key + 'Body', 'j' + key + 'Chev'], ['jv' + key + 'Body', 'jv' + key + 'Chev']].forEach(function (p) {
+      var body = document.getElementById(p[0]);
+      var chev = document.getElementById(p[1]);
+      if (body) body.classList.toggle('hidden', folded);
+      if (chev) chev.textContent = folded ? '▸' : '▾';
+    });
   }
 
   function deleteJournalEntry(ref) {
@@ -4376,13 +4378,16 @@
     var pts = (journalBgData || []).filter(function (e) {
       return e.sgv !== undefined && e.date >= t0 && e.date <= now;
     }).sort(function (a, b) { return a.date - b.date; });
-    var elNote = document.getElementById('jStatsNote');
-    if (!elNote) return;
-    if (pts.length < 12) {
-      ['jTirLow', 'jTirIn', 'jTirHigh'].forEach(function (id) {
-        document.getElementById(id).textContent = '—';
+    // анализ живёт в двух вкладках (Журнал и Ж v.1) — пишем в оба набора плиток
+    function set2(id, html) {
+      ['j' + id, 'jv' + id].forEach(function (fid) {
+        var e = document.getElementById(fid);
+        if (e) e.innerHTML = html;
       });
-      elNote.textContent = 'мало данных датчика за сутки';
+    }
+    if (pts.length < 12) {
+      ['TirLow', 'TirIn', 'TirHigh'].forEach(function (id) { set2(id, '—'); });
+      set2('StatsNote', 'мало данных датчика за сутки');
       return;
     }
     var mmol = pts.map(function (e) { return e.sgv / MGDL_PER_MMOL; });
@@ -4393,9 +4398,9 @@
     });
     var n = mmol.length;
     var pc = function (k) { return Math.round(k / n * 100) + '%'; };
-    document.getElementById('jTirLow').textContent = pc(low);
-    document.getElementById('jTirIn').textContent = pc(inR);
-    document.getElementById('jTirHigh').textContent = pc(high);
+    set2('TirLow', pc(low));
+    set2('TirIn', pc(inR));
+    set2('TirHigh', pc(high));
     var avg = sum / n;
     var mn = Math.min.apply(null, mmol);
     var mx = Math.max.apply(null, mmol);
@@ -4430,7 +4435,7 @@
       ' · приёмов ' + meals + ' (' + (Math.round(totXe * 10) / 10).toString().replace('.', ',') + ' ХЕ) · ' +
       (Math.round(totIns * 10) / 10).toString().replace('.', ',') + ' ед';
     if (tips.length) html += '<br>' + tips.map(function (s) { return '• ' + s; }).join('<br>');
-    elNote.innerHTML = html;
+    set2('StatsNote', html);
   }
 
   // ===== ОТЧЁТ ЗА СУТКИ (кнопка 📄): печать/PDF из уже загруженных данных =====
