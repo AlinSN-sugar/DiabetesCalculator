@@ -994,13 +994,13 @@
     <div class="jv-mini">Прогноз — на графике сверху. Повторный клик по «Посмотреть прогноз» выключает сценарий.</div>
 
     <!-- список записей — полный, как на вкладке «Журнал» (сворачивается, состояние — в localStorage jListFold) -->
-    <div class="card white">
+    <div class="card white" style="margin-bottom:6px">
       <div class="card-title" style="cursor:pointer" onclick="toggleJList()"><span class="j-chev" id="jvListChev">▸</span> 📜 Записи <button class="meal-clear" onclick="event.stopPropagation(); loadJournal(true)" title="Обновить">🔄</button></div>
       <div id="jvListBody" class="hidden"><div id="jvList"><div class="note">загрузка…</div></div></div>
     </div>
 
     <!-- анализ за сутки — полный, как на вкладке «Журнал» (сворачивается, состояние — в localStorage jStatsFold) -->
-    <div class="card white">
+    <div class="card white" style="margin-bottom:6px">
       <div class="card-title" style="cursor:pointer" onclick="toggleJStats()"><span class="j-chev" id="jvStatsChev">▸</span> 📊 Анализ за сутки <button class="meal-clear" onclick="event.stopPropagation(); openDayReport()" title="Отчёт для печати (PDF)">📄</button></div>
       <div id="jvStatsBody" class="hidden">
         <div class="j-tirrow">
@@ -1024,12 +1024,13 @@
         <button onclick="setWeight(150)">150 г</button>
         <button onclick="setWeight(200)">200 г</button>
       </div>
-      <button class="btn primary" id="addBtn" onclick="addToMeal()">➕ Добавить в приём пищи</button>
+      <button class="btn primary" id="addBtn" onclick="addToMeal()">➕ Добавить в корзину</button>
     </div>
 
-    <!-- поиск и список продуктов (каталог) -->
-    <div class="card white">
-      <div class="card-title">🔍 Продукты</div>
+    <!-- поиск и список продуктов (каталог; раскрывающийся список, состояние — в localStorage jFoodFold) -->
+    <div class="card white" style="margin-bottom:6px">
+      <div class="card-title" style="cursor:pointer" onclick="toggleFoodCard()"><span class="j-chev" id="jFoodChev">▸</span> 🔍 Продукты</div>
+      <div id="jFoodBody" class="hidden">
       <div class="search">
         <input id="search" type="text" placeholder="Поиск продукта...">
       </div>
@@ -1050,23 +1051,7 @@
         </label>
         <button class="btn primary" onclick="saveCustom()">Сохранить продукт</button>
       </div>
-    </div>
-
-    <!-- приём пищи -->
-    <div class="card white">
-      <div class="card-title">🍽 Приём пищи</div>
-      <div class="meal-list" id="mealList"></div>
-      <div class="meal-total" id="mealTotal" style="display:none">
-        <span>Всего углеводов:</span><span id="mealCarbs">0 г</span>
       </div>
-      <div class="note" id="mealXE" style="margin-top:6px"></div>
-      <button class="btn primary" id="transferBtn" onclick="transferToCalc()" disabled>
-        🧮 Перенести в расчёт
-      </button>
-      <button class="btn ghost" id="toJournalBtn" onclick="mealToJournal()" disabled>
-        📖 Записать в журнал
-      </button>
-      <button class="btn ghost hidden" id="clearBtn" onclick="clearMeal()">🗑 Очистить список</button>
     </div>
   </div>
 
@@ -1233,9 +1218,25 @@
   </div>
 
   <!-- ================= ВКЛАДКА ПРОДУКТЫ ================= -->
-  <!-- вкладка «Продукты» пуста: карточки перенесены в конец beta (id сохранены,
-       весь код каталога и «Приёма пищи» работает как раньше) -->
-  <div class="view" id="foodView"></div>
+  <!-- вкладка «Продукты» пуста: каталог перенесён в beta (раскрываемый список),
+       «Приём пищи» убрана с экрана по замечанию — карточка спрятана здесь, код сохранён -->
+  <div class="view" id="foodView">
+    <div class="card white">
+      <div class="card-title">🍽 Приём пищи</div>
+      <div class="meal-list" id="mealList"></div>
+      <div class="meal-total" id="mealTotal" style="display:none">
+        <span>Всего углеводов:</span><span id="mealCarbs">0 г</span>
+      </div>
+      <div class="note" id="mealXE" style="margin-top:6px"></div>
+      <button class="btn primary" id="transferBtn" onclick="transferToCalc()" disabled>
+        🧮 Перенести в расчёт
+      </button>
+      <button class="btn ghost" id="toJournalBtn" onclick="mealToJournal()" disabled>
+        📖 Записать в журнал
+      </button>
+      <button class="btn ghost hidden" id="clearBtn" onclick="clearMeal()">🗑 Очистить список</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -2619,11 +2620,12 @@
       alert('Укажите вес порции');
       return;
     }
-    meal.push({ name: selected.name, carbs: selected.carbs, gi: selected.gi, fat: selected.fat, weight: weight });
-    save('meal', meal);
+    // каталог → корзина шага 1 beta (карточка «Приём пищи» убрана с экрана)
+    jvBasket.push({ name: selected.name, carbs: selected.carbs, gi: selected.gi, fat: selected.fat, weight: weight });
     selected = null;
     document.getElementById('selectedCard').classList.add('hidden');
-    renderMeal();
+    renderJvBasket();
+    jvFoodChanged(); // доза пересчитается под корзину
     renderList();
   }
 
@@ -4332,6 +4334,11 @@
     });
   }
 
+  function toggleFoodCard() { jFoldCard('jFood', !document.getElementById('jFoodBody').classList.contains('hidden')); }
+  function applyFoodFold() {
+    jFoldCard('jFood', localStorage.getItem('jFoodFold') !== '0'); // нет отметки → свёрнута
+  }
+
   function deleteJournalEntry(ref) {
     if (!confirm('Удалить эту запись?')) return;
     // локальная (ещё не отправленная) запись — удаляем прямо из очереди
@@ -5685,6 +5692,7 @@
   refreshBg();
   applyJStatsFold(); // «Анализ за сутки» — свёрнута по умолчанию
   applyJListFold(); // «Записи» — свёрнута по умолчанию
+  applyFoodFold(); // «Продукты» (каталог в beta) — свёрнут по умолчанию
   // ---- защита: блокировка настроек ----
   // Синхронизация настроек идёт сама через журнал GitHub (см. СИНХРОНИЗАЦИЯ
   // НАСТРОЕК) — отдельного ключа и переключателя больше не нужно.
