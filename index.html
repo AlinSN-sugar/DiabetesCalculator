@@ -603,6 +603,9 @@
   #jv1View .jv-prev { background: #EAF3FF; color: #007AFF; }
   #jv1View .jv-save { background: #007AFF; color: #fff; box-shadow: 0 3px 10px rgba(0,122,255,.35); }
   #jv1View .jv-mini { font-size: 12px; color: #8E8E93; margin: 6px 2px 0; }
+  #jv1View #jvSearch { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; outline: none; }
+  #jv1View #jvSearch:focus { border-color: #007AFF; }
+  #jv1View #jvPlist { border: 1px solid #E5E5EA; border-radius: 9px; margin-top: 6px; max-height: 210px; overflow: auto; background: #fff; }
 </style>
 </head>
 <body>
@@ -837,76 +840,87 @@
     </div>
   </div>
 
-  <!-- ================= ВКЛАДКА Ж v.1 (макет: последовательность действий) ================= -->
+  <!-- ================= ВКЛАДКА Ж v.1 (пробная форма: последовательность действий) ================= -->
   <div class="view" id="jv1View">
-    <div class="note" style="margin-bottom:10px">Макет «Журнал 2.0» — порядок шагов = порядок действий. Не считает и не записывает.</div>
+    <div class="note" style="margin-bottom:10px">Пробная форма — пишет в тот же журнал, что и вкладка «Журнал» (порядок: еда → когда → инсулин).</div>
 
-    <!-- редкие события — вне основного потока записи -->
+    <!-- редкие события — вне основного потока записи (открывают период в Журнале) -->
     <div class="jv-events">
-      <div class="jv-ev">＋ 🏃 Нагрузка</div>
-      <div class="jv-ev">＋ 🤒 Стресс / болезнь</div>
+      <div class="jv-ev" onclick="switchTab('journal');openPeriodForm('act')">＋ 🏃 Нагрузка</div>
+      <div class="jv-ev" onclick="switchTab('journal');openPeriodForm('stress')">＋ 🤒 Стресс / болезнь</div>
     </div>
 
     <div class="card white">
       <!-- ШАГ 1: что -->
-      <div class="jv-step done">
+      <div class="jv-step done" id="jvStep1">
         <div class="jv-n">✓</div>
         <div class="jv-body">
-          <div class="jv-title">Что съел <span class="jv-state ok">каша 2 ХЕ</span></div>
+          <div class="jv-title">Что съел <span class="jv-state" id="jvState1">пока пусто</span></div>
           <div class="jv-row">
-            <div class="jv-fld"><label>ХЕ</label><input value="2"></div>
-            <div class="jv-fld"><label>Вес, г</label><input placeholder="авто"></div>
-            <div class="jv-fld"><label>ГИ</label><input placeholder="авто"></div>
+            <div class="jv-fld"><label>ХЕ (можно напрямую)</label><input id="jvXe" type="text" inputmode="decimal" placeholder="—"></div>
+            <div class="jv-fld"><label>ГИ</label><input id="jvGi" type="text" inputmode="decimal" placeholder="авто"></div>
           </div>
+          <div class="jv-row" style="margin-top:6px">
+            <div class="jv-fld"><label>Углеводов в 100 г</label><input id="jvCarbs" type="text" inputmode="decimal" placeholder="—"></div>
+            <div class="jv-fld"><label>Вес, г</label><input id="jvWeight" type="text" inputmode="decimal" placeholder="—"></div>
+          </div>
+          <div class="jv-chips" id="jvChips"></div>
           <div class="jv-chips">
-            <span class="jv-chip on">🍲 каша 2 ХЕ</span>
-            <span class="jv-chip">🍎 яблоко 1</span>
-            <span class="jv-chip">🍞 хлеб 1</span>
-            <span class="jv-chip">найти…</span>
+            <span class="jv-chip" id="jvFindChip">🔍 найти продукт…</span>
+          </div>
+          <div id="jvSearchRow" class="hidden" style="margin-top:8px">
+            <input id="jvSearch" type="text" placeholder="Поиск продукта..." autocomplete="off">
+            <div id="jvPlist"></div>
           </div>
         </div>
       </div>
 
       <!-- ШАГ 2: когда (по умолчанию — сейчас; пикеры только при «Другое время») -->
-      <div class="jv-step cur">
+      <div class="jv-step cur" id="jvStep2">
         <div class="jv-n">2</div>
         <div class="jv-body">
-          <div class="jv-title">Когда <span class="jv-state">по умолчанию — сейчас</span></div>
-          <div class="jv-seg"><div class="on">Сейчас</div><div>Другое время</div></div>
+          <div class="jv-title">Когда</div>
+          <div class="jv-seg" id="jvWhenSeg"><div class="on" data-v="now">Сейчас</div><div data-v="other">Другое время</div></div>
+          <div class="jv-row hidden" id="jvWhenRow" style="margin-top:8px">
+            <div class="jv-fld"><label>Дата</label><input id="jvDate" type="date"></div>
+            <div class="jv-fld"><label>Время</label><input id="jvTime" type="time"></div>
+          </div>
         </div>
       </div>
 
       <!-- ШАГ 3: инсулин -->
-      <div class="jv-step">
+      <div class="jv-step" id="jvStep3">
         <div class="jv-n">3</div>
         <div class="jv-body">
           <div class="jv-title">Инсулин <span class="jv-state">можно позже</span></div>
           <div class="jv-row">
-            <div class="jv-fld"><label>Ед</label><input value="1.4"></div>
+            <div class="jv-fld"><label>Ед</label><input id="jvIns" type="text" inputmode="decimal" placeholder="авто"></div>
             <div class="jv-fld" style="flex:1.6"><label>Режим</label>
-              <div class="jv-seg" style="margin-top:1px"><div class="on">обычный</div><div>растянутый</div></div>
+              <div class="jv-seg" id="jvModeSeg" style="margin-top:1px">
+                <div class="on" data-v="normal">обычный</div><div data-v="square">растянут.</div><div data-v="multiwave">комбин.</div>
+              </div>
             </div>
           </div>
-          <div class="jv-hint">💡 Рекомендация: <b>1,4 ед</b> (2 ХЕ × 0,7, вечер)</div>
+          <div class="jv-hint" id="jvHint" style="display:none"></div>
         </div>
       </div>
     </div>
 
     <!-- липкая панель действия -->
     <div class="jv-action">
-      <button class="jv-prev">👁 Посмотреть прогноз</button>
-      <button class="jv-save">✓ Записать</button>
+      <button class="jv-prev" onclick="jvPreview()">👁 Посмотреть прогноз</button>
+      <button class="jv-save" id="jvSaveBtn" onclick="jvSave()">✓ Записать</button>
     </div>
-    <div class="jv-mini">Кнопка всегда внизу — не нужно прокручивать, чтобы записать.</div>
+    <div class="jv-mini">Прогноз откроется на графике вкладки «Журнал».</div>
 
     <div class="card white" style="margin-top:12px">
-      <div class="card-title">📋 Записи <span class="jv-state">· сегодня 14</span></div>
-      <div class="jv-mini">12:45 · каша 2 ХЕ · 1,4 ед &nbsp;|&nbsp; 12:34 · 2 ед (подкол) &nbsp;|&nbsp; 12:00 · 0,3 ХЕ</div>
+      <div class="card-title" onclick="toggleJList()">📋 Записи <span class="jv-state" id="jvListN"></span> <span class="jv-state">· полный список — на вкладке «Журнал»</span></div>
+      <div class="jv-mini" id="jvMiniList">—</div>
     </div>
 
     <div class="card white">
       <div class="card-title">📊 Анализ за сутки</div>
-      <div class="jv-mini">ср. 9,5 · в диапазоне 60% · ночь высокая (12,6)</div>
+      <div class="jv-mini" id="jvMiniStats">—</div>
     </div>
   </div>
 
@@ -1521,6 +1535,7 @@
       document.getElementById('tab' + n.charAt(0).toUpperCase() + n.slice(1)).classList.toggle('active', name === n);
     });
     if (name === 'journal') loadJournal();
+    if (name === 'jv1') jvOpen();
     if (name === 'calc') renderBgChart(); // график Монитора мог быть отрисован в скрытом виде
   }
 
@@ -2299,6 +2314,7 @@
     renderListTo('search', 'plist', selectProduct);
     renderListTo('calcSearch', 'calcPlist', pickCalcProduct);
     renderListTo('jSearch', 'jPlist', pickJProduct);
+    renderListTo('jvSearch', 'jvPlist', pickJvProduct);
   }
 
   // один и тот же список продуктов в двух местах: Продукты (выбор в приём)
@@ -3416,8 +3432,229 @@
         jTimeNow();
         loadJournal();
       })
-      .then(function () { btn.disabled = false; btn.textContent = '✓ Записать'; });
+      .then(function () { btn.disabled = false; btn.textContent = '✓ Записать'; if (typeof jvAfterSave === 'function') jvAfterSave(); });
   }
+
+  // ================= Ж v.1: пробная форма «последовательность действий» =================
+  // Не дублирует логику журнала: зеркалит значения в боевую форму (jXe/jIns/jMode/
+  // jCarbs/…) и переиспользует те же saveJournalEntry / journalPreviewForecast /
+  // jHypoRisk / jRecommended. Порядок шагов = порядок действий: еда → когда → доза.
+  var jvPicked = null, jvInsManual = false, jvWhen = 'now';
+
+  function jvSegVal(id) {
+    var on = document.getElementById(id).querySelector('.on');
+    return on ? on.getAttribute('data-v') : null;
+  }
+  function jvTimeIso() {
+    if (jvWhen !== 'other') return new Date().toISOString();
+    var d = getVal('jvDate');
+    if (!d) return null;
+    var dt = new Date(d + 'T' + (getVal('jvTime') || '00:00'));
+    return isNaN(dt.getTime()) ? null : dt.toISOString();
+  }
+  function jvXeTotal() {
+    var perXe = parseNum(getVal('perXe')) || 12;
+    var xe = parseNum(getVal('jvXe'));
+    if (xe > 0) return xe; // ХЕ введены напрямую — приоритет над пересчётом
+    var c = parseNum(getVal('jvCarbs')), w = parseNum(getVal('jvWeight'));
+    return (c > 0 && w > 0) ? c * w / 100 / perXe : 0;
+  }
+  function jvCalc() {
+    var xe = jvXeTotal();
+    var st1 = document.getElementById('jvState1');
+    st1.textContent = (jvPicked ? jvPicked.name + ' · ' : '') + (xe > 0 ? fmt(xe) + ' ХЕ' : 'пока пусто');
+    st1.className = 'jv-state' + (xe > 0 ? ' ok' : '');
+    document.getElementById('jvStep1').classList.toggle('done', xe > 0);
+    var hint = document.getElementById('jvHint');
+    var insEl = document.getElementById('jvIns');
+    if (xe <= 0) {
+      hint.style.display = 'none';
+      insEl.placeholder = 'авто';
+      if (!jvInsManual) insEl.value = ''; // еда стёрта — авто-доза тоже (как в боевой форме)
+      return;
+    }
+    var iso = jvTimeIso() || new Date().toISOString();
+    var coef = insPerXeMeal(new Date(iso));
+    var risk = jHypoRisk();
+    if (risk) {
+      insEl.placeholder = '—';
+      if (!jvInsManual) { // при гипо-риске авто-доза не подставляется (болюс на еду = стекинг)
+        insEl.value = '';
+      }
+      hint.style.display = ''; hint.className = 'jv-hint warn';
+      hint.textContent = '⚠ Авто-доза скрыта: ' + risk.why + ' — дозу на еду ставь сам';
+    } else {
+      var rec = xe * coef;
+      insEl.placeholder = fmt(rec);
+      if (!jvInsManual) insEl.value = fmt(rec);
+      hint.style.display = ''; hint.className = 'jv-hint';
+      hint.innerHTML = '💡 Рекомендация: <b>' + fmt(rec) + ' ед</b> (' + fmt(xe) + ' ХЕ × ' + fmt(coef) + ')';
+    }
+  }
+  // значения формы → боевая форма: единый путь сохранения и прогноза
+  function jvMirror() {
+    setVal('jCarbs', getVal('jvCarbs'));
+    setVal('jWeight', getVal('jvWeight'));
+    setVal('jGi', getVal('jvGi'));
+    var xe = jvXeTotal();
+    setVal('jXe', xe > 0 ? fmt(xe) : '');
+    setVal('jIns', getVal('jvIns'));
+    setVal('jMode', jvSegVal('jvModeSeg') || 'normal');
+    if (jvWhen === 'other' && getVal('jvDate')) {
+      setVal('jDate', getVal('jvDate'));
+      setVal('jTime', getVal('jvTime') || '00:00');
+      jTimeTouched = true; // задним числом — больше не автозаменяем
+    } else {
+      jTimeNow();
+    }
+    jInsManual = true;  // боевая форма не перетирает зеркальные значения
+    jModeManual = true;
+  }
+  function jvSave() {
+    var xe = jvXeTotal(), ins = parseNum(getVal('jvIns')) || 0;
+    if (!(xe > 0) && !(ins > 0)) { alert('Укажите хотя бы что-то одно: ХЕ или дозу инсулина.'); return; }
+    if (!ghToken()) { alert('Введите токен GitHub — без него нельзя записывать в хранилище.'); return; }
+    jvMirror();
+    var btn = document.getElementById('jvSaveBtn');
+    btn.disabled = true; btn.textContent = 'записываю…';
+    saveJournalEntry(); // очистка и перезагрузка — в его .then → jvAfterSave
+  }
+  function jvAfterSave() {
+    var btn = document.getElementById('jvSaveBtn');
+    btn.disabled = false; btn.textContent = '✓ Записать';
+    ['jvXe', 'jvCarbs', 'jvWeight', 'jvGi', 'jvIns'].forEach(function (id) { setVal(id, ''); });
+    jvPicked = null; jvInsManual = false;
+    document.getElementById('jvHint').style.display = 'none';
+    jvCalc();
+    jvMini();
+  }
+  function jvPreview() {
+    var xe = jvXeTotal(), ins = parseNum(getVal('jvIns')) || 0;
+    if (!(xe > 0) && !(ins > 0)) { alert('Заполните ХЕ или дозу инсулина.'); return; }
+    jvMirror();
+    switchTab('journal');
+    if (simOn) { simOn = false; scVirtual = []; } // предпросмотр всегда включает сценарий заново
+    journalPreviewForecast(); // график строится на вкладке «Журнал»
+  }
+  function pickJvProduct(name, carbs, gi, fat) {
+    setVal('jvCarbs', fmt(carbs));
+    setVal('jvWeight', '');
+    setVal('jvGi', (gi !== undefined && gi !== null) ? fmt(gi) : '');
+    setVal('jvXe', '');
+    jvPicked = { name: name, carbs: carbs, gi: gi, fat: fat };
+    var jf = document.getElementById('jFat');
+    if (jf) jf.checked = !!fat; // жирность продукта → флаг 🍟 записи
+    document.getElementById('jvSearch').value = '';
+    document.getElementById('jvPlist').innerHTML = '';
+    document.getElementById('jvSearchRow').classList.add('hidden');
+    jvCalc();
+  }
+  function jvRenderChips() {
+    var box = document.getElementById('jvChips');
+    box.innerHTML = '';
+    var seen = {}, n = 0;
+    var es = (jLastEntries || []).slice().reverse();
+    for (var i = 0; i < es.length && n < 4; i++) {
+      var e = es[i];
+      if (!e.items || !e.items.length || !(e.xe > 0)) continue;
+      for (var k = 0; k < e.items.length && n < 4; k++) {
+        (function (it, xeTotal) {
+          if (!it.name || seen[it.name]) return;
+          seen[it.name] = true; n++;
+          var ch = document.createElement('span');
+          ch.className = 'jv-chip';
+          ch.textContent = it.name + ' ' + fmt(xeTotal) + ' ХЕ';
+          ch.onclick = function () {
+            var p = allProducts().filter(function (x) { return x.name === it.name; })[0];
+            if (p) {
+              pickJvProduct(p.name, p.carbs, p.gi, p.fat);
+              setVal('jvWeight', it.weight > 0 ? fmt(it.weight) : '');
+            } else { // продукт удалён/свободный ввод — подставляем ХЕ и ГИ записи
+              jvPicked = { name: it.name };
+              setVal('jvXe', fmt(xeTotal));
+              setVal('jvCarbs', ''); setVal('jvWeight', '');
+              setVal('jvGi', e.gi != null ? fmt(e.gi) : '');
+            }
+            jvCalc();
+          };
+          box.appendChild(ch);
+        })(e.items[k], e.xe);
+      }
+    }
+    if (!n) box.innerHTML = '<div class="jv-mini">Недавних приёмов ещё нет — заполни поля или найди продукт.</div>';
+  }
+  function jvMini() {
+    var es = (jLastEntries || []).filter(function (e) { return (e.xe > 0 || e.ins > 0) && e.type !== 'care'; });
+    document.getElementById('jvListN').textContent = es.length ? '· ' + es.length : '';
+    var last = es.slice(-4).reverse().map(function (e) {
+      var t = new Date(e.created_at);
+      var hh = ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2);
+      var parts = [];
+      if (e.xe > 0) parts.push(fmt(e.xe) + ' ХЕ');
+      if (e.ins > 0) parts.push(fmt(e.ins) + ' ед');
+      return hh + ' · ' + (parts.join(' · ') || '—');
+    }).join('  |  ');
+    document.getElementById('jvMiniList').textContent = last || 'пока нет записей';
+    var now = Date.now(), t0 = now - 24 * 3600000;
+    var pts = (journalBgData || []).filter(function (e) {
+      return e.sgv !== undefined && e.date >= t0 && e.date <= now;
+    });
+    var st = document.getElementById('jvMiniStats');
+    if (pts.length < 12) { st.textContent = 'мало данных датчика за сутки'; return; }
+    var low = 0, inR = 0, high = 0, sum = 0;
+    pts.forEach(function (e) {
+      var v = e.sgv / MGDL_PER_MMOL;
+      sum += v;
+      if (v < BG_LOW) low++; else if (v > BG_HIGH) high++; else inR++;
+    });
+    var n = pts.length, pc = function (k) { return Math.round(k / n * 100) + '%'; };
+    st.textContent = 'ср. ' + fmt(sum / n) + ' · ниже 4: ' + pc(low) +
+      ' · в диапазоне: ' + pc(inR) + ' · выше 10: ' + pc(high);
+  }
+  function jvOpen() {
+    jvMini();
+    jvRenderChips();
+    jvCalc();
+  }
+  (function () {
+    ['jvXe', 'jvCarbs', 'jvWeight', 'jvGi'].forEach(function (id) {
+      document.getElementById(id).addEventListener('input', function () {
+        if (id !== 'jvWeight') jvPicked = null; // ручная правка — выбор продукта больше не актуален
+        jvCalc();
+      });
+    });
+    document.getElementById('jvIns').addEventListener('input', function () {
+      jvInsManual = parseNum(getVal('jvIns')) !== null;
+      jvCalc();
+    });
+    [['jvWhenSeg', function (v) {
+      jvWhen = v;
+      document.getElementById('jvWhenRow').classList.toggle('hidden', v !== 'other');
+      if (v === 'other') {
+        var d = new Date();
+        setVal('jvDate', d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2));
+        setVal('jvTime', ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2));
+      }
+      jvCalc();
+    }], ['jvModeSeg', function () {}]].forEach(function (p) {
+      var seg = document.getElementById(p[0]);
+      Array.prototype.forEach.call(seg.children, function (d) {
+        d.onclick = function () {
+          Array.prototype.forEach.call(seg.children, function (x) { x.classList.remove('on'); });
+          d.classList.add('on');
+          p[1](d.getAttribute('data-v'));
+        };
+      });
+    });
+    document.getElementById('jvFindChip').onclick = function () {
+      var row = document.getElementById('jvSearchRow');
+      row.classList.toggle('hidden');
+      if (!row.classList.contains('hidden')) document.getElementById('jvSearch').focus();
+    };
+    ['jvDate', 'jvTime'].forEach(function (id) {
+      document.getElementById(id).addEventListener('input', jvCalc);
+    });
+  })();
 
   // сворачивание/разворачивание карточки GitHub-хранилища
   function toggleGhCard() {
