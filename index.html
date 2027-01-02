@@ -629,10 +629,11 @@
 <body>
 <div class="phone">
   <div class="tabs">
-    <button class="tab" id="tabCalc" onclick="switchTab('calc')">Прогноз</button>
-    <button class="tab active" id="tabJournal" onclick="switchTab('journal')">Журнал</button>
+    <!-- Прогноз скрыт, но не удалён: вернуть — убрать style="display:none" -->
+    <button class="tab" id="tabCalc" onclick="switchTab('calc')" style="display:none">Прогноз</button>
+    <button class="tab active" id="tabJournal" onclick="switchTab('journal')">Главная</button>
     <button class="tab" id="tabFood" onclick="switchTab('food')">Продукты</button>
-    <button class="tab" id="tabJv1" onclick="switchTab('jv1')" title="Журнал v.1 — макет">Ж v.1</button>
+    <button class="tab" id="tabJv1" onclick="switchTab('jv1')" title="Ж v.1 — пробная вкладка">beta</button>
     <button class="tab" id="tabSettings" onclick="switchTab('settings')" title="Настройки">⚙</button>
   </div>
 
@@ -1223,7 +1224,7 @@
       </div>
       <div class="note" id="mealXE" style="margin-top:6px"></div>
       <button class="btn primary" id="transferBtn" onclick="transferToCalc()" disabled>
-        🧮 Перенести в калькулятор
+        🧮 Перенести в расчёт
       </button>
       <button class="btn ghost" id="toJournalBtn" onclick="mealToJournal()" disabled>
         📖 Записать в журнал
@@ -2657,8 +2658,15 @@
     var fc = document.getElementById('fatCalc');
     if (fc) fc.checked = meal.some(function (m) { return m.fat; });
     calcFromMeal = true; // поля заполнены переносом из приёма пищи
-    updateMealDup();
-    switchTab('calc');
+    // те же значения — в поля beta (Прогноз скрыт): средние углеводы/вес/ГИ + жиры
+    setVal('jvCarbs', fmt(carbs100));
+    setVal('jvWeight', fmt(totalWeight));
+    setVal('jvGi', gi !== null ? String(Math.round(gi)) : '');
+    var jf2 = document.getElementById('jFat');
+    if (jf2) jf2.checked = meal.some(function (m) { return m.fat; });
+    jvPicked = null;
+    jvFoodChanged();
+    switchTab('jv1');
     recalc();
   }
 
