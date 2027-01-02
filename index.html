@@ -174,9 +174,10 @@
     margin-left: auto;
     background: none;
     border: none;
-    font-size: 14px;
+    font-size: 12px;
     cursor: pointer;
-    padding: 2px 4px;
+    padding: 0 3px;
+    line-height: 1.1;
     opacity: .55;
   }
   .meal-clear:active { opacity: 1; }
@@ -632,7 +633,8 @@
     <!-- Прогноз скрыт, но не удалён: вернуть — убрать style="display:none" -->
     <button class="tab" id="tabCalc" onclick="switchTab('calc')" style="display:none">Прогноз</button>
     <button class="tab active" id="tabJournal" onclick="switchTab('journal')">Главная</button>
-    <button class="tab" id="tabFood" onclick="switchTab('food')">Продукты</button>
+    <!-- «Продукты» перенесены в конец beta: вкладка скрыта, код сохранён (вернуть — убрать display:none) -->
+    <button class="tab" id="tabFood" onclick="switchTab('food')" style="display:none">Продукты</button>
     <button class="tab" id="tabJv1" onclick="switchTab('jv1')" title="Ж v.1 — пробная вкладка">beta</button>
     <button class="tab" id="tabSettings" onclick="switchTab('settings')" title="Настройки">⚙</button>
   </div>
@@ -1009,6 +1011,63 @@
         <div class="note" id="jvStatsNote">считаю…</div>
       </div>
     </div>
+
+    <!-- ================= ПРОДУКТЫ (перенесено с вкладки «Продукты») ================= -->
+    <!-- выбранный продукт -->
+    <div class="card green selected-card hidden" id="selectedCard">
+      <div class="pname" id="selName">—</div>
+      <label id="selInfo">углеводов на 100 г</label>
+      <input id="selWeight" type="text" inputmode="decimal" placeholder="вес порции, грамм">
+      <div class="quick">
+        <button onclick="setWeight(50)">50 г</button>
+        <button onclick="setWeight(100)">100 г</button>
+        <button onclick="setWeight(150)">150 г</button>
+        <button onclick="setWeight(200)">200 г</button>
+      </div>
+      <button class="btn primary" id="addBtn" onclick="addToMeal()">➕ Добавить в приём пищи</button>
+    </div>
+
+    <!-- поиск и список продуктов (каталог) -->
+    <div class="card white">
+      <div class="card-title">🔍 Продукты</div>
+      <div class="search">
+        <input id="search" type="text" placeholder="Поиск продукта...">
+      </div>
+      <div class="plist" id="plist"></div>
+      <button class="details-toggle" onclick="toggleCustom()">➕ Добавить свой продукт</button>
+      <div class="custom-form hidden" id="customForm">
+        <label>Название продукта</label>
+        <input id="customName" type="text" placeholder="например, Блины">
+        <div style="height:8px"></div>
+        <label>Углеводов на 100 г</label>
+        <input id="customCarbs" type="text" inputmode="decimal" placeholder="например, 32">
+        <div style="height:8px"></div>
+        <label>Гликемический индекс (необязательно, 0–100)</label>
+        <input id="customGi" type="text" inputmode="decimal" placeholder="например, 50">
+        <div style="height:8px"></div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#3a3a3c">
+          <input id="customFat" type="checkbox" style="width:auto;accent-color:#34C759;margin:0"> 🍟 жирная еда (всасывание растягивается)
+        </label>
+        <button class="btn primary" onclick="saveCustom()">Сохранить продукт</button>
+      </div>
+    </div>
+
+    <!-- приём пищи -->
+    <div class="card white">
+      <div class="card-title">🍽 Приём пищи</div>
+      <div class="meal-list" id="mealList"></div>
+      <div class="meal-total" id="mealTotal" style="display:none">
+        <span>Всего углеводов:</span><span id="mealCarbs">0 г</span>
+      </div>
+      <div class="note" id="mealXE" style="margin-top:6px"></div>
+      <button class="btn primary" id="transferBtn" onclick="transferToCalc()" disabled>
+        🧮 Перенести в расчёт
+      </button>
+      <button class="btn ghost" id="toJournalBtn" onclick="mealToJournal()" disabled>
+        📖 Записать в журнал
+      </button>
+      <button class="btn ghost hidden" id="clearBtn" onclick="clearMeal()">🗑 Очистить список</button>
+    </div>
   </div>
 
   <!-- ================= ВКЛАДКА НАСТРОЙКИ ================= -->
@@ -1174,64 +1233,9 @@
   </div>
 
   <!-- ================= ВКЛАДКА ПРОДУКТЫ ================= -->
-  <div class="view" id="foodView">
-
-    <!-- выбранный продукт -->
-    <div class="card green selected-card hidden" id="selectedCard">
-      <div class="pname" id="selName">—</div>
-      <label id="selInfo">углеводов на 100 г</label>
-      <input id="selWeight" type="text" inputmode="decimal" placeholder="вес порции, грамм">
-      <div class="quick">
-        <button onclick="setWeight(50)">50 г</button>
-        <button onclick="setWeight(100)">100 г</button>
-        <button onclick="setWeight(150)">150 г</button>
-        <button onclick="setWeight(200)">200 г</button>
-      </div>
-      <button class="btn primary" id="addBtn" onclick="addToMeal()">➕ Добавить в приём пищи</button>
-    </div>
-
-    <!-- поиск и список продуктов -->
-    <div class="card white">
-      <div class="card-title">🔍 Продукты</div>
-      <div class="search">
-        <input id="search" type="text" placeholder="Поиск продукта...">
-      </div>
-      <div class="plist" id="plist"></div>
-      <button class="details-toggle" onclick="toggleCustom()">➕ Добавить свой продукт</button>
-      <div class="custom-form hidden" id="customForm">
-        <label>Название продукта</label>
-        <input id="customName" type="text" placeholder="например, Блины">
-        <div style="height:8px"></div>
-        <label>Углеводов на 100 г</label>
-        <input id="customCarbs" type="text" inputmode="decimal" placeholder="например, 32">
-        <div style="height:8px"></div>
-        <label>Гликемический индекс (необязательно, 0–100)</label>
-        <input id="customGi" type="text" inputmode="decimal" placeholder="например, 50">
-        <div style="height:8px"></div>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#3a3a3c">
-          <input id="customFat" type="checkbox" style="width:auto;accent-color:#34C759;margin:0"> 🍟 жирная еда (всасывание растягивается)
-        </label>
-        <button class="btn primary" onclick="saveCustom()">Сохранить продукт</button>
-      </div>
-    </div>
-
-    <!-- приём пищи -->
-    <div class="card white">
-      <div class="card-title">🍽 Приём пищи</div>
-      <div class="meal-list" id="mealList"></div>
-      <div class="meal-total" id="mealTotal" style="display:none">
-        <span>Всего углеводов:</span><span id="mealCarbs">0 г</span>
-      </div>
-      <div class="note" id="mealXE" style="margin-top:6px"></div>
-      <button class="btn primary" id="transferBtn" onclick="transferToCalc()" disabled>
-        🧮 Перенести в расчёт
-      </button>
-      <button class="btn ghost" id="toJournalBtn" onclick="mealToJournal()" disabled>
-        📖 Записать в журнал
-      </button>
-      <button class="btn ghost hidden" id="clearBtn" onclick="clearMeal()">🗑 Очистить список</button>
-    </div>
-  </div>
+  <!-- вкладка «Продукты» пуста: карточки перенесены в конец beta (id сохранены,
+       весь код каталога и «Приёма пищи» работает как раньше) -->
+  <div class="view" id="foodView"></div>
 </div>
 
 <script>
