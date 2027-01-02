@@ -4302,9 +4302,10 @@
   function applyJListFold() {
     jFoldCard('jList', localStorage.getItem('jListFold') !== '0'); // нет отметки → свёрнута
   }
-  function jFoldCard(key, folded) {
+  function jFoldCard(key, folded) { // key: 'jList' | 'jStats' → id 'jListBody'/'jvListBody'…
     localStorage.setItem(key + 'Fold', folded ? '1' : '0');
-    [['j' + key + 'Body', 'j' + key + 'Chev'], ['jv' + key + 'Body', 'jv' + key + 'Chev']].forEach(function (p) {
+    var base = key.slice(1); // 'List' | 'Stats'
+    [['j' + base + 'Body', 'j' + base + 'Chev'], ['jv' + base + 'Body', 'jv' + base + 'Chev']].forEach(function (p) {
       var body = document.getElementById(p[0]);
       var chev = document.getElementById(p[1]);
       if (body) body.classList.toggle('hidden', folded);
