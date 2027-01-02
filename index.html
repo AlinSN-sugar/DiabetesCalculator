@@ -3713,7 +3713,7 @@
       });
     });
     document.getElementById('jvIns').addEventListener('input', function () {
-      jvInsManual = parseNum(getVal('jvIns')) !== null;
+      jvInsManual = true; // любая правка, включая очистку, — авто-доза не возвращается
       jvCalc();
     });
     [['jvWhenSeg', function (v) {
@@ -5588,9 +5588,9 @@
     document.getElementById('jMode').addEventListener('change', function () {
       jModeManual = true;
     });
-    // ручная правка дозы — авто-подстановка больше не трогает поле
+    // ручная правка дозы (в т.ч. очистка поля) — авто-подстановка больше не трогает поле
     document.getElementById('jIns').addEventListener('input', function () {
-      jInsManual = parseNum(getVal('jIns')) !== null;
+      jInsManual = true;
     });
     renderJAttach();
   })();
