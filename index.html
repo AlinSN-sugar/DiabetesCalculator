@@ -3552,6 +3552,18 @@
       jvLastRec = 0;
       insEl.placeholder = 'авто';
       if (!jvInsManual) insEl.value = ''; // еда стёрта — авто-доза тоже (как в боевой форме)
+      // без еды — рекомендованный болюс на снижение (коррекция), если сахар высок
+      var mmol = (lastBgData && lastBgData.length) ? lastBgData[0].sgv / MGDL_PER_MMOL : null;
+      var target = parseNum(getVal('target')) || 6;
+      var isf = parseNum(getVal('isf')) || ISF_DEFAULT;
+      if (mmol !== null && mmol > target + 1) { // микрокоррекции ниже 7 не предлагаем
+        var corr = Math.round((mmol - target) / isf * 10) / 10;
+        insEl.placeholder = fmt(corr);
+        if (!jvInsManual) insEl.value = fmt(corr);
+        jvLastRec = corr; // клик по подсказке вернёт коррекцию
+        hint.style.display = ''; hint.className = 'jv-hint rec';
+        hint.innerHTML = '💡 На снижение: <b>' + fmt(corr) + ' ед</b> (' + fmtBg(mmol) + ' − ' + fmt(target) + ') ÷ ' + fmt(isf);
+      }
     } else {
     var iso = jvTimeIso() || new Date().toISOString();
     var coef = insPerXeMeal(new Date(iso));
