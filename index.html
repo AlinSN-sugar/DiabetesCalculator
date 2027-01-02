@@ -3975,56 +3975,20 @@
         s.push("<text x='" + SX(p.t) + "' y='" + (+SY(p.v) - 6) + "' font-size='10' fill='#FF3B30' font-weight='700' text-anchor='middle'>" + fmt(p.v) + '</text>');
       });
       if (entries.length) {
-        var first = entries[0].ms;
-        var sBase = sugarAt(first - 2 * 60000); if (sBase === null) sBase = pts[0].v;
-        // «Ожидание» — та же модель, что и живой прогноз: полосы Ги + двухфазное
-        // всасывание (80% на GI-тау, 20% хвост ×2; калибровка 3.01) и insulinAction
-        // с шапкой по DIA. Ретро-реконструкция от сахара перед первой записью суток.
-        var gDia = insulinAction((parseNum(getVal('pumpDia')) || 4.5) * 60);
-        var perXeV = parseNum(getVal('perXe')) || 12;
-        var eff = entries.map(function (e) {
-          var parts = [];
-          if (e.xe > 0) {
-            var amp = e.xe * isf * insPerXeMeal(new Date(e.ms));
-            var gi = (e.gi !== null && e.gi !== undefined) ? e.gi : recordGi(e);
-            var grams = (e.grams > 0) ? e.grams : e.xe * perXeV;
-            var tauC = carbTau(gi, grams);
-            // флаг «жирная еда» — та же трёхфазная растяжка, что в живом прогнозе
-            if (e.fat) {
-              parts.push({ amp: amp * 0.80, tau: tauC });
-              parts.push({ amp: amp * 0.13, tau: tauC * 2 });
-              parts.push({ amp: amp * 0.07, tau: tauC * 4 });
-            } else {
-              parts.push({ amp: amp * 0.80, tau: tauC });
-              parts.push({ amp: amp * 0.20, tau: tauC * 2 });
-            }
-          }
-          if (e.ins > 0) parts.push({ insAmp: e.ins * isf });
-          return { ms: e.ms, parts: parts };
-        });
-        var expPts = [];
-        for (var m = first; m <= now; m += 10 * 60000) {
-          var bgv = sBase;
-          eff.forEach(function (r) {
-            var dt = (m - r.ms) / 60000;
-            if (dt <= 0) return;
-            r.parts.forEach(function (p) {
-              if (p.amp) bgv += p.amp * absorbedT(dt, p.tau);
-              else bgv -= p.insAmp * Math.min(insulinAction(dt), gDia) / gDia;
-            });
-          });
-          expPts.push(SX(m) + ',' + SY(Math.min(35, Math.max(1, bgv))));
-        }
-        s.push("<polyline points='" + expPts.join(' ') + "' fill='none' stroke='#FF3B30' stroke-width='1.4' stroke-dasharray='5 4'/>");
+        // Реконструкция «ожидание по модели» удалена (02.01, решение пользователя):
+        // при одном якоре на старте суток 24-часовая интеграция агентов
+        // (~70–100 ммоль еды против ~66 болюсов) накапливала дрейф, линия
+        // уходила за верх графика. Скользящий якорь пробовали — при завышенном
+        // insPerXe всё равно уводило за ось. Ждём починки коэффициента.
       }
       entries.forEach(function (e) {
         if (e.ins <= 0) return;
         var sy = sugarAt(e.ms); if (sy === null) return;
         s.push("<circle cx='" + SX(e.ms) + "' cy='" + SY(sy) + "' r='3.5' fill='" + (e.xe > 0 ? '#5856D6' : '#007AFF') + "'/>");
       });
-      chart = '<h2>График (24 ч): факт, ожидание по модели, пики</h2>' +
+      chart = '<h2>График (24 ч): факт, пики</h2>' +
         "<svg style='width:100%;height:auto' viewBox='0 0 740 300'>" + s.join('') + '</svg>' +
-        "<div class='sub'>🟠 сахар · – – ожидание по модели прогноза (полосы ГИ, хвост 30%, первая еда — утро) из записей журнала · 🔴 пики · 🔵 подкол · 🟣 подкол с едой</div>";
+        "<div class='sub'>🟠 сахар · 🔴 пики · 🔵 подкол · 🟣 подкол с едой</div>";
     }
     var dayDate = new Date(now).toLocaleDateString('ru-RU');
     var genDate = new Date().toLocaleString('ru-RU');
