@@ -599,6 +599,7 @@
   #jv1View .jv-seg div { flex: 1; text-align: center; padding: 6px 0; font-size: 13px; border-radius: 7px; color: #8E8E93; }
   #jv1View .jv-seg div.on { background: #fff; color: #1c1c1e; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
   #jv1View .jv-hint { margin-top: 8px; background: #F0F7F1; border: 1px solid #CFE8D6; color: #1E7A38; border-radius: 9px; padding: 7px 10px; font-size: 13px; }
+  #jv1View .jv-hint.rec { cursor: pointer; } /* клик по подсказке возвращает рекомендацию в поле */
   #jv1View .jv-hint.warn { background: #FDF2F0; border-color: #F5CFC9; color: #B8321F; }
   #jv1View select { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; color: #1c1c1e; outline: none; }
   #jv1View .jv-action { position: sticky; bottom: 10px; display: flex; gap: 8px; background: rgba(242,242,247,.92); backdrop-filter: blur(6px); padding: 9px 0; border-radius: 14px; z-index: 5; }
@@ -3468,7 +3469,7 @@
   // Не дублирует логику журнала: зеркалит значения в боевую форму (jXe/jIns/jMode/
   // jCarbs/…) и переиспользует те же saveJournalEntry / journalPreviewForecast /
   // jHypoRisk / jRecommended. Порядок шагов = порядок действий: еда → когда → доза.
-  var jvPicked = null, jvInsManual = false, jvWhen = 'now';
+  var jvPicked = null, jvInsManual = false, jvWhen = 'now', jvLastRec = 0;
   var jvPeriodKind = '', jvPeriodDur = 60; // шаг 4: событие дня (период)
 
   function jvPeriodVirtual() { // сценарная запись периода для «Посмотреть прогноз»
@@ -3544,6 +3545,7 @@
     var insEl = document.getElementById('jvIns');
     if (xe <= 0) {
       hint.style.display = 'none';
+      jvLastRec = 0;
       insEl.placeholder = 'авто';
       if (!jvInsManual) insEl.value = ''; // еда стёрта — авто-доза тоже (как в боевой форме)
     } else {
@@ -3557,11 +3559,13 @@
       }
       hint.style.display = ''; hint.className = 'jv-hint warn';
       hint.textContent = '⚠ Авто-доза скрыта: ' + risk.why + ' — дозу на еду ставь сам';
+      jvLastRec = 0;
     } else {
       var rec = xe * coef;
       insEl.placeholder = fmt(rec);
       if (!jvInsManual) insEl.value = fmt(rec);
-      hint.style.display = ''; hint.className = 'jv-hint';
+      jvLastRec = rec; // клик по подсказке вернёт рекомендацию в поле
+      hint.style.display = ''; hint.className = 'jv-hint rec';
       hint.innerHTML = '💡 Рекомендация: <b>' + fmt(rec) + ' ед</b> (' + fmt(xe) + ' ХЕ × ' + fmt(coef) + ')';
     }
     }
@@ -3711,6 +3715,14 @@
     document.getElementById('jvIns').addEventListener('input', function () {
       jvInsManual = true; // любая правка, включая очистку, — авто-доза не возвращается
       jvCalc();
+    });
+    document.getElementById('jvHint').addEventListener('click', function () {
+      // подсказка-кнопка: вернуть рекомендацию в поле (кликабельна только у обычной подсказки)
+      if (jvLastRec > 0 && this.className.indexOf('rec') >= 0) {
+        setVal('jvIns', fmt(jvLastRec));
+        jvInsManual = false; // дальше снова ведёт авто
+        jvCalc();
+      }
     });
     [['jvWhenSeg', function (v) {
       jvWhen = v;
