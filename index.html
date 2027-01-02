@@ -591,9 +591,8 @@
   #jv1View .jv-fld label { display: block; font-size: 11.5px; color: #8E8E93; margin: 0 0 3px 2px; }
   #jv1View .jv-fld input { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; color: #1c1c1e; outline: none; }
   #jv1View .jv-fld input:focus { border-color: #007AFF; }
-  #jv1View .jv-chips { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 8px; }
-  #jv1View .jv-chip { border: 1.5px solid #E5E5EA; background: #F7F7FA; border-radius: 16px; padding: 5px 11px; font-size: 13px; }
-  #jv1View .jv-chip.on { border-color: #007AFF; background: #EAF3FF; color: #007AFF; font-weight: 600; }
+  #jv1View .jv-titlerow { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 8px; }
+  #jv1View .jv-acwrap { position: relative; flex: 1; min-width: 0; }
   #jv1View .jv-seg { display: flex; background: #E3E3E8; border-radius: 9px; padding: 2px; }
   #jv1View .jv-seg div { flex: 1; text-align: center; padding: 6px 0; font-size: 13px; border-radius: 7px; color: #8E8E93; }
   #jv1View .jv-seg div.on { background: #fff; color: #1c1c1e; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
@@ -604,9 +603,9 @@
   #jv1View .jv-prev { background: #EAF3FF; color: #007AFF; }
   #jv1View .jv-save { background: #007AFF; color: #fff; box-shadow: 0 3px 10px rgba(0,122,255,.35); }
   #jv1View .jv-mini { font-size: 12px; color: #8E8E93; margin: 6px 2px 0; }
-  #jv1View #jvSearch { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; outline: none; }
+  #jv1View #jvSearch { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 7px 10px; width: 100%; background: #fff; outline: none; }
   #jv1View #jvSearch:focus { border-color: #007AFF; }
-  #jv1View #jvPlist { border: 1px solid #E5E5EA; border-radius: 9px; margin-top: 6px; max-height: 210px; overflow: auto; background: #fff; }
+  #jv1View .jv-acdrop { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; border: 1px solid #E5E5EA; border-radius: 9px; max-height: 230px; overflow: auto; background: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.14); }
 </style>
 </head>
 <body>
@@ -848,8 +847,7 @@
       <div class="card-title bg-title">🩸 <span class="bg-title-val" id="jvBgTitleVal">—</span> <span class="bg-trend" id="jvBgTrend"></span><span class="bg-time" id="jvBgNote"></span><button class="bg-refresh" onclick="refreshBg()" title="Обновить">🔄</button></div>
       <svg id="jvChart" class="bg-chart hidden"></svg>
     </div>
-    <div class="note" style="margin:8px 2px 6px">🟠 приём пищи · 🔵 инсулин · <span style="color:#FF3B30">– –</span> прогноз · <span style="color:#AF52DE">—</span> beta прогноз</div>
-    <div class="note" style="margin-bottom:10px">Пробная форма — пишет в тот же журнал, что и вкладка «Журнал» (порядок: еда → когда → инсулин).</div>
+    <div class="note" style="margin:8px 2px 10px">🟠 приём пищи · 🔵 инсулин · <span style="color:#FF3B30">– –</span> прогноз · <span style="color:#AF52DE">—</span> beta прогноз</div>
 
     <!-- редкие события — вне основного потока записи (открывают период в Журнале) -->
     <div class="jv-events">
@@ -858,26 +856,24 @@
     </div>
 
     <div class="card white">
-      <!-- ШАГ 1: что -->
+      <!-- ШАГ 1: что (поиск продуктов — в строке заголовка) -->
       <div class="jv-step done" id="jvStep1">
         <div class="jv-n">✓</div>
         <div class="jv-body">
-          <div class="jv-title">Что съел <span class="jv-state" id="jvState1">пока пусто</span></div>
-          <div class="jv-row">
+          <div class="jv-titlerow">
+            <span class="jv-title" style="margin:0;white-space:nowrap">Что съел <span class="jv-state" id="jvState1"></span></span>
+            <div class="jv-acwrap">
+              <input id="jvSearch" type="text" placeholder="Поиск продукта..." autocomplete="off">
+              <div id="jvPlist" class="jv-acdrop hidden"></div>
+            </div>
+          </div>
+          <div class="jv-row" style="margin-top:8px">
             <div class="jv-fld"><label>ХЕ (можно напрямую)</label><input id="jvXe" type="text" inputmode="decimal" placeholder="—"></div>
             <div class="jv-fld"><label>ГИ</label><input id="jvGi" type="text" inputmode="decimal" placeholder="авто"></div>
           </div>
           <div class="jv-row" style="margin-top:6px">
             <div class="jv-fld"><label>Углеводов в 100 г</label><input id="jvCarbs" type="text" inputmode="decimal" placeholder="—"></div>
             <div class="jv-fld"><label>Вес, г</label><input id="jvWeight" type="text" inputmode="decimal" placeholder="—"></div>
-          </div>
-          <div class="jv-chips" id="jvChips"></div>
-          <div class="jv-chips">
-            <span class="jv-chip" id="jvFindChip">🔍 найти продукт…</span>
-          </div>
-          <div id="jvSearchRow" class="hidden" style="margin-top:8px">
-            <input id="jvSearch" type="text" placeholder="Поиск продукта..." autocomplete="off">
-            <div id="jvPlist"></div>
           </div>
         </div>
       </div>
@@ -886,8 +882,10 @@
       <div class="jv-step cur" id="jvStep2">
         <div class="jv-n">2</div>
         <div class="jv-body">
-          <div class="jv-title">Когда</div>
-          <div class="jv-seg" id="jvWhenSeg"><div class="on" data-v="now">Сейчас</div><div data-v="other">Другое время</div></div>
+          <div class="jv-titlerow">
+            <span class="jv-title" style="margin:0;white-space:nowrap">Когда</span>
+            <div class="jv-seg" id="jvWhenSeg" style="flex:1"><div class="on" data-v="now">Сейчас</div><div data-v="other">Другое время</div></div>
+          </div>
           <div class="jv-row hidden" id="jvWhenRow" style="margin-top:8px">
             <div class="jv-fld"><label>Дата</label><input id="jvDate" type="date"></div>
             <div class="jv-fld"><label>Время</label><input id="jvTime" type="time"></div>
@@ -3566,43 +3564,8 @@
     var jf = document.getElementById('jFat');
     if (jf) jf.checked = !!fat; // жирность продукта → флаг 🍟 записи
     document.getElementById('jvSearch').value = '';
-    document.getElementById('jvPlist').innerHTML = '';
-    document.getElementById('jvSearchRow').classList.add('hidden');
+    document.getElementById('jvPlist').classList.add('hidden');
     jvCalc();
-  }
-  function jvRenderChips() {
-    var box = document.getElementById('jvChips');
-    box.innerHTML = '';
-    var seen = {}, n = 0;
-    var es = (jLastEntries || []).slice().reverse();
-    for (var i = 0; i < es.length && n < 4; i++) {
-      var e = es[i];
-      if (!e.items || !e.items.length || !(e.xe > 0)) continue;
-      for (var k = 0; k < e.items.length && n < 4; k++) {
-        (function (it, xeTotal) {
-          if (!it.name || seen[it.name]) return;
-          seen[it.name] = true; n++;
-          var ch = document.createElement('span');
-          ch.className = 'jv-chip';
-          ch.textContent = it.name + ' ' + fmt(xeTotal) + ' ХЕ';
-          ch.onclick = function () {
-            var p = allProducts().filter(function (x) { return x.name === it.name; })[0];
-            if (p) {
-              pickJvProduct(p.name, p.carbs, p.gi, p.fat);
-              setVal('jvWeight', it.weight > 0 ? fmt(it.weight) : '');
-            } else { // продукт удалён/свободный ввод — подставляем ХЕ и ГИ записи
-              jvPicked = { name: it.name };
-              setVal('jvXe', fmt(xeTotal));
-              setVal('jvCarbs', ''); setVal('jvWeight', '');
-              setVal('jvGi', e.gi != null ? fmt(e.gi) : '');
-            }
-            jvCalc();
-          };
-          box.appendChild(ch);
-        })(e.items[k], e.xe);
-      }
-    }
-    if (!n) box.innerHTML = '<div class="jv-mini">Недавних приёмов ещё нет — заполни поля или найди продукт.</div>';
   }
   function jvMini() {
     var es = (jLastEntries || []).filter(function (e) { return (e.xe > 0 || e.ins > 0) && e.type !== 'care'; });
@@ -3637,7 +3600,6 @@
     fillBgHeader(lastBgData, 'jvBgCard', 'jvBgTitleVal', 'jvBgTrend', 'jvBgNote');
     renderJournalChart(jLastEntries, 'jvChart', scVirtual);
     jvMini();
-    jvRenderChips();
     jvCalc();
   }
   (function () {
@@ -3670,11 +3632,11 @@
         };
       });
     });
-    document.getElementById('jvFindChip').onclick = function () {
-      var row = document.getElementById('jvSearchRow');
-      row.classList.toggle('hidden');
-      if (!row.classList.contains('hidden')) document.getElementById('jvSearch').focus();
-    };
+    document.getElementById('jvSearch').addEventListener('input', function () {
+      renderList(); // тот же механизм списков, что в Журнале/Мониторе
+      var q = this.value.trim();
+      document.getElementById('jvPlist').classList.toggle('hidden', !q);
+    });
     ['jvDate', 'jvTime'].forEach(function (id) {
       document.getElementById(id).addEventListener('input', jvCalc);
     });
