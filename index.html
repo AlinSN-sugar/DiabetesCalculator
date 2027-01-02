@@ -882,10 +882,10 @@
         <div class="jv-n">2</div>
         <div class="jv-body">
           <div class="jv-row">
-            <div class="jv-fld"><label>Ед</label><input id="jvIns" type="text" inputmode="decimal" placeholder="авто"></div>
+            <div class="jv-fld"><input id="jvIns" type="text" inputmode="decimal" placeholder="инсулин, ед"></div>
           </div>
           <div class="jv-row" style="margin-top:8px">
-            <div class="jv-fld" style="flex:1"><label>Режим</label>
+            <div class="jv-fld" style="flex:1">
               <div class="jv-seg" id="jvModeSeg" style="margin-top:1px">
                 <div class="on" data-v="normal">обычный</div><div data-v="square">растянут.</div><div data-v="multiwave">комбин.</div>
               </div>
@@ -3552,7 +3552,7 @@
     if (xe <= 0) {
       hint.style.display = 'none';
       jvLastRec = 0;
-      insEl.placeholder = 'авто';
+      insEl.placeholder = 'инсулин, ед';
       if (!jvInsManual) insEl.value = ''; // еда стёрта — авто-доза тоже (как в боевой форме)
       // без еды — рекомендованный болюс на снижение (коррекция), если сахар высок
       var mmol = (lastBgData && lastBgData.length) ? lastBgData[0].sgv / MGDL_PER_MMOL : null;
