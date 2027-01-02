@@ -585,6 +585,8 @@
   #jv1View .jv-title { font-weight: 700; font-size: 14.5px; margin: 4px 0 8px; }
   #jv1View .jv-state { font-weight: 400; color: #8E8E93; font-size: 12.5px; margin-left: 6px; }
   #jv1View .jv-state.ok { color: #34C759; }
+  /* длинное название продукта не должно распирать строку — обрезаем с … */
+  #jv1View .jv-title .jv-state { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
   #jv1View .jv-row { display: flex; gap: 8px; }
   #jv1View .jv-row > * { flex: 1; }
   #jv1View .jv-row.hidden { display: none; } /* специфичность id перебивает .hidden — гасим явно */
@@ -592,7 +594,7 @@
   #jv1View .jv-fld input { font: inherit; border: 1.5px solid #E5E5EA; border-radius: 9px; padding: 8px 10px; width: 100%; background: #fff; color: #1c1c1e; outline: none; }
   #jv1View .jv-fld input:focus { border-color: #007AFF; }
   #jv1View .jv-titlerow { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 8px; }
-  #jv1View .jv-acwrap { position: relative; flex: 1; min-width: 0; }
+  #jv1View .jv-acwrap { position: relative; flex: 1; min-width: 110px; }
   #jv1View .jv-seg { display: flex; background: #E3E3E8; border-radius: 9px; padding: 2px; }
   #jv1View .jv-seg div { flex: 1; text-align: center; padding: 6px 0; font-size: 13px; border-radius: 7px; color: #8E8E93; }
   #jv1View .jv-seg div.on { background: #fff; color: #1c1c1e; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
@@ -3471,7 +3473,9 @@
   function jvCalc() {
     var xe = jvXeTotal();
     var st1 = document.getElementById('jvState1');
-    st1.textContent = (jvPicked ? jvPicked.name + ' · ' : '') + (xe > 0 ? fmt(xe) + ' ХЕ' : 'пока пусто');
+    var full = (jvPicked ? jvPicked.name + ' · ' : '') + (xe > 0 ? fmt(xe) + ' ХЕ' : 'пока пусто');
+    st1.textContent = full;
+    st1.title = full; // обрезанное название целиком — по наведению
     st1.className = 'jv-state' + (xe > 0 ? ' ok' : '');
     document.getElementById('jvStep1').classList.toggle('done', xe > 0);
     var hint = document.getElementById('jvHint');
@@ -3903,6 +3907,7 @@
           return new Date(b.created_at) - new Date(a.created_at);
         });
         jLastEntries = all;
+        if (document.getElementById('jv1View').classList.contains('active')) jvMini(); // мини-список Ж v.1 — по факту догрузки
         // даты смены катетера/иглы — из журнала (общие для всех устройств)
         updateCareDates();
         // настройки из журнала: если снимок в файле новее локального — применяем.
