@@ -3728,7 +3728,7 @@
     Array.prototype.forEach.call(pseg.children, function (x) { x.classList.remove('on'); });
     document.getElementById('jvPeriodRow').classList.add('hidden');
     document.getElementById('jvHint').style.display = 'none';
-    jvOpenStep = 1; jvApplyAcc(); // следующая запись — снова с шага 1
+    jvOpenStep = 0; jvApplyAcc(); // после записи — снова собранный вид
     jvCalc();
   }
   function jvReset() { // «Сброс» — очистить текущий выбор, ничего не записывая
@@ -3809,7 +3809,7 @@
   }
   setInterval(jvMirrorBanners, 400); // плашки обновляются из нескольких мест кода — копируем следом
   // аккордеон шагов: клик по заголовку раскрывает/сворачивает, в свёрнутом — краткий итог
-  var jvOpenStep = 1;
+  var jvOpenStep = 0; // по умолчанию все шаги собраны
   function jvToggle(n) {
     jvOpenStep = (jvOpenStep === n) ? 0 : n;
     jvApplyAcc();
