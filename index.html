@@ -610,6 +610,10 @@
   #jv1View .jv-seg { display: flex; background: #E3E3E8; border-radius: 9px; padding: 2px; }
   #jv1View .jv-seg div { flex: 1; text-align: center; padding: 6px 0; font-size: 13px; border-radius: 7px; color: #8E8E93; }
   #jv1View .jv-seg div.on { background: #fff; color: #1c1c1e; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+  /* кнопки события — раздельные, с заметной границей (не единый сегмент) */
+  #jv1View #jvPeriodSeg { background: none; padding: 0; gap: 8px; }
+  #jv1View #jvPeriodSeg div { background: #fff; border: 1.5px solid rgba(0,0,0,.28); border-radius: 12px; padding: 9px 0; color: #8E8E93; }
+  #jv1View #jvPeriodSeg div.on { color: #1c1c1e; border-color: rgba(0,0,0,.55); box-shadow: inset 0 0 0 0.5px rgba(0,0,0,.55); }
   #jv1View .jv-hint { margin-top: 8px; background: #F0F7F1; border: 1px solid #CFE8D6; color: #1E7A38; border-radius: 9px; padding: 7px 10px; font-size: 13px; }
   #jv1View .jv-hint.rec { cursor: pointer; } /* клик по подсказке возвращает рекомендацию в поле */
   #jv1View .jv-hint.warn { background: #FDF2F0; border-color: #F5CFC9; color: #B8321F; }
@@ -923,7 +927,7 @@
         <div class="jv-n">2</div>
         <div class="jv-wrap">
           <div class="jv-acc" onclick="jvToggle(2)">
-            <span class="jv-at">Базальный</span>
+            <span class="jv-at">Болюс</span>
             <span class="jv-asum" id="jvSum2">—</span>
             <span class="jv-chev">▸</span>
           </div>
